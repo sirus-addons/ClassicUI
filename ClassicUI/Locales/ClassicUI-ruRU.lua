@@ -6,3 +6,18 @@ L["CLASSICUI_DESC"] = "Возвращает интерфейсу Sirus клас�
 L["CLASSICUI_RELOAD"] = "ClassicUI: перезагрузить интерфейс, чтобы применить изменение?"
 L["Modules"] = "Модули"
 L["Profiles"] = "Профили"
+
+-- ActionBars
+L["Bottom panel"] = "Нижняя панель"
+
+-- UnitFrames
+L["Unit frames"] = "Рамки юнитов"
+
+-- Minimap
+L["Minimap"] = "Миникарта"
+
+-- Buffs
+L["Buffs and debuffs"] = "Баффы и дебаффы"
+
+-- Windows
+L["Interface windows"] = "Окна интерфейса"

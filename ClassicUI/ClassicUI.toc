@@ -24,3 +24,9 @@ Locales\ClassicUI-enUS.lua
 Locales\ClassicUI-ruRU.lua
 
 ClassicUI.lua
+
+Modules\ActionBars.lua
+Modules\UnitFrames.lua
+Modules\Minimap.lua
+Modules\Buffs.lua
+Modules\Windows.lua
