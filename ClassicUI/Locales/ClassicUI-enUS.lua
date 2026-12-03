@@ -20,3 +20,7 @@ L["Buffs and debuffs"] = true
 
 -- Windows
 L["Interface windows"] = true
+L["Classic window frames"] = true
+L["CLASSICUI_WINDOWS_PANELS_DESC"] = "Classic frame, portrait ring and close button for the character, spellbook, quest, merchant, friends and other windows."
+L["Classic bags"] = true
+L["CLASSICUI_WINDOWS_BAGS_DESC"] = "Separate classic bag windows stacked in columns at the bottom right. Turns off combined bags."
