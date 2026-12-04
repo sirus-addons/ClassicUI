@@ -51,6 +51,7 @@ local hider = CreateFrame("Frame")
 hider:Hide()
 
 local skinned = {}
+local grayHotKey = {}
 local normalSize = {}
 local microTexture = {}
 
@@ -97,6 +98,19 @@ local function FillButton(tex, owner, file, blend)
 	end
 end
 
+local function GrayHotKey(hotkey, r, g, b)
+	if r > 0.79 and r < 0.81 and g > 0.79 and g < 0.81 and b > 0.79 and b < 0.81 then
+		hotkey:SetVertexColor(0.6, 0.6, 0.6)
+	end
+end
+
+local function PlaceHotKey(button)
+	local hotkey = button.HotKey or _G[button:GetName() .. "HotKey"]
+	if skinned[button] and hotkey then
+		Place(hotkey, "TOPLEFT", button, "TOPLEFT", hotkey:GetText() == RANGE_INDICATOR and 1 or -2, -2)
+	end
+end
+
 local function UpdateNormalTexture(button)
 	if not skinned[button] then
 		return
@@ -125,6 +139,7 @@ local function SkinActionButton(button)
 	normal:ClearAllPoints()
 	normal:SetPoint("CENTER", button, "CENTER", 0, -1)
 	normal:SetSize(size, size)
+	normal:SetVertexColor(1, 1, 1, name:find("^MultiBar") and 0.5 or 1)
 	skinned[button] = true
 	UpdateNormalTexture(button)
 
@@ -139,9 +154,14 @@ local function SkinActionButton(button)
 	FillButton(button.NewActionTexture, button, HILIGHT, "ADD")
 
 	local hotkey = button.HotKey or _G[name .. "HotKey"]
-	hotkey:ClearAllPoints()
-	hotkey:SetPoint("TOPLEFT", button, "TOPLEFT", -2, -2)
 	hotkey:SetSize(36, 10)
+	hotkey:SetFont("Fonts\\ARIALN.TTF", 12, "OUTLINE, THICKOUTLINE, MONOCHROME")
+	if not grayHotKey[hotkey] then
+		grayHotKey[hotkey] = true
+		hooksecurefunc(hotkey, "SetVertexColor", GrayHotKey)
+	end
+	GrayHotKey(hotkey, hotkey:GetTextColor())
+	PlaceHotKey(button)
 
 	local count = button.Count or _G[name .. "Count"]
 	Place(count, "BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
@@ -181,6 +201,22 @@ local function SetButtonSize(prefix, size)
 	end
 end
 
+local function Gap(prefix, i, size)
+	if prefix == "ShapeshiftButton" then
+		return i == 2 and 8 or 7
+	elseif prefix == "PetActionButton" and i == 7 then
+		return 7
+	end
+	return size == 36 and 6 or 8
+end
+
+local function ButtonX(prefix, index, x, size)
+	for i = 2, index do
+		x = x + size + Gap(prefix, i, size)
+	end
+	return x
+end
+
 local function LayoutButtons(prefix, anchor, horizontal, x, y, size)
 	for i = 1, BAR_BUTTONS[prefix] do
 		local button = _G[prefix .. i]
@@ -191,7 +227,7 @@ local function LayoutButtons(prefix, anchor, horizontal, x, y, size)
 			button:SetSize(size, size)
 			button:ClearAllPoints()
 			if horizontal then
-				button:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", x + (i - 1) * (size + (size == 36 and 6 or 8)), y)
+				button:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", ButtonX(prefix, i, x, size), y)
 			else
 				button:SetPoint("TOPRIGHT", anchor, "TOPRIGHT", x, y - (i - 1) * 42)
 			end
@@ -345,6 +381,9 @@ function M:UpdateBars()
 	PlaceBar(MultiBarBottomRight, 500, 38, "BOTTOMLEFT", UIParent, "BOTTOM", 6, barsY)
 	PlaceBar(MultiBarRight, 38, 500, "BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 98 + repOffset)
 	PlaceBar(MultiBarLeft, 38, 500, "BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -43, 98 + repOffset)
+	for _, bar in ipairs({ MultiBarBottomLeft, MultiBarBottomRight, MultiBarRight, MultiBarLeft }) do
+		Base(bar, "SetFrameStrata", "HIGH")
+	end
 	LayoutButtons("MultiBarBottomLeftButton", MultiBarBottomLeft, true, 0, 0, 36)
 	LayoutButtons("MultiBarBottomRightButton", MultiBarBottomRight, true, 0, 0, 36)
 	LayoutButtons("MultiBarRightButton", MultiBarRight, false, 0, 0, 36)
@@ -366,7 +405,7 @@ function M:UpdateBars()
 		if PossessBarFrame:IsShown() then
 			leaveX, leaveY = 138, top + 2
 		elseif forms > 0 then
-			leaveX, leaveY = 30 + (forms == 1 and 12 or 10) + forms * 38 - 8 + 30, top + 2
+			leaveX, leaveY = 30 + ButtonX("ShapeshiftButton", forms, forms == 1 and 12 or 10, 30) + 60, top + 2
 		elseif multiCast then
 			leaveX, leaveY = 30 + MultiCastActionBarFrame:GetWidth() + 30, top + MultiCastActionBarFrame:GetHeight() / 2 - 16
 		end
@@ -391,10 +430,32 @@ function M:UpdateBars()
 	self.petRight:SetShown(not bottomLeft and not aboveShapeshift)
 end
 
+local function HasTabard(button)
+	return button == GuildMicroButton and button.textureName == "GuildCommunities-GuildColor"
+end
+
+local function UpdateGuildTabard(button)
+	local tabard = button.Tabard
+	local _, _, _, _, background = GetGuildEmblemInfo()
+	local color = background and SHARED_TABARD_BACKGROUND_COLOR[background]
+	if color then
+		tabard.Background:SetVertexColor(RGB255To1(unpack(color)))
+	end
+	local pushed = button:GetButtonState() == "PUSHED"
+	local x, y = pushed and -1 or 0, pushed and -2 or 0
+	Place(tabard.Background, "CENTER", button, "CENTER", x, y)
+	Place(tabard.Emblem, "CENTER", button, "CENTER", x, y - 9)
+	tabard.Emblem:SetSize(16, 16)
+	tabard:SetAlpha(pushed and 0.7 or 1)
+end
+
 local function SkinMicroState(button)
 	local texName = microTexture[button]
 	if texName == nil then
 		return
+	end
+	if button == GuildMicroButton then
+		UpdateGuildTabard(button)
 	end
 	if button.Background then
 		button.Background:Hide()
@@ -406,6 +467,7 @@ local function SkinMicroState(button)
 		button.Shadow:Hide()
 		button.PushedShadow:Hide()
 		local portrait = button.Portrait
+		portrait:SetDrawLayer("OVERLAY")
 		Place(portrait, "TOP", button, "TOP", 0, -28)
 		portrait:SetSize(18, 25)
 		if button:GetButtonState() == "PUSHED" then
@@ -423,11 +485,11 @@ local function SkinMicroButton(button)
 	if texName == nil then
 		return
 	end
-	local prefix = texName and (BUTTONS .. "UI-MicroButton-" .. texName) or (BUTTONS .. "UI-MicroButtonCharacter")
+	local prefix = (texName and not HasTabard(button)) and (BUTTONS .. "UI-MicroButton-" .. texName) or (BUTTONS .. "UI-MicroButtonCharacter")
 	button:SetNormalTexture(prefix .. "-Up")
 	button:SetPushedTexture(prefix .. "-Down")
 	if texName then
-		button:SetDisabledTexture(prefix .. "-Disabled")
+		button:SetDisabledTexture(BUTTONS .. "UI-MicroButton-" .. texName .. "-Disabled")
 	end
 	for _, tex in ipairs({ button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture() }) do
 		FillButton(tex, button, tex:GetTexture())
@@ -462,6 +524,9 @@ function M:LayoutMicroButtons()
 end
 
 function M:SetupMicroButtons()
+	local tabard = GuildMicroButton.Tabard
+	tabard.Background = NewTexture(tabard, nil, "ARTWORK", BUTTONS .. "UI-MicroButton-Guild-Banner", 30, 60)
+	tabard.Emblem:SetDrawLayer("OVERLAY")
 	for _, info in ipairs(MICRO_BUTTONS) do
 		local button = _G[info[1]]
 		microTexture[button] = info[2] or false
@@ -469,7 +534,6 @@ function M:SetupMicroButtons()
 		self:SecureHook(button, "SetPushed", SkinMicroState)
 		self:SecureHook(button, "SetNormal", SkinMicroState)
 	end
-	GuildMicroButton.Tabard:SetParent(hider)
 	BattlePassMicroButton:SetParent(hider)
 	self:SecureHook("LoadMicroButtonTextures", SkinMicroButton)
 	self:SecureHook(MicroMenu, "Layout", "LayoutMicroButtons")
@@ -699,6 +763,7 @@ function M:OnEnable()
 		end
 	end
 	self:SecureHook("ActionButton_Update", UpdateNormalTexture)
+	self:SecureHook("ActionButton_UpdateHotkeys", PlaceHotKey)
 
 	self:SetupMicroButtons()
 	self:SetupBags()
