@@ -38,6 +38,7 @@ local skinned = {}
 
 local function NewTexture(parent, layer, template, point, ...)
 	local texture = parent:CreateTexture(nil, layer, template)
+	texture:ClearAllPoints()
 	texture:SetPoint(point, ...)
 	return texture
 end
@@ -146,7 +147,7 @@ local TAB_FILE = "Interface\\PaperDollInfoFrame\\UI-Character-"
 local tabSkinned = {}
 
 local function SetTabPiece(texture, file, left, right, bottom, width, height)
-	texture:SetTexture(TAB_FILE .. file)
+	texture:SetTexture(file)
 	texture:SetTexCoord(left, right, 0, bottom)
 	texture:SetHorizTile(false)
 	if width then
@@ -161,15 +162,15 @@ local function SkinTab(tab)
 	end
 	tabSkinned[tab] = true
 
-	SetTabPiece(tab.Left, "InActiveTab", 0, 0.15625, 1, 20, 32)
-	SetTabPiece(tab.Middle, "InActiveTab", 0.15625, 0.84375, 1, nil, 32)
-	SetTabPiece(tab.Right, "InActiveTab", 0.84375, 1, 1, 20, 32)
-	SetTabPiece(tab.LeftActive, "ActiveTab", 0, 0.15625, 0.546875, 20, 35)
-	SetTabPiece(tab.MiddleActive, "ActiveTab", 0.15625, 0.84375, 0.546875, nil, 35)
-	SetTabPiece(tab.RightActive, "ActiveTab", 0.84375, 1, 0.546875, 20, 35)
-	SetTabPiece(tab.LeftHighlight, "Tab-RealHighlight", 0, 0.203125, 1, 26, 37)
-	SetTabPiece(tab.MiddleHighlight, "Tab-RealHighlight", 0.203125, 0.796875, 1, nil, 37)
-	SetTabPiece(tab.RightHighlight, "Tab-RealHighlight", 0.796875, 1, 1, 26, 37)
+	SetTabPiece(tab.Left, TAB_FILE .. "InActiveTab", 0, 0.15625, 1, 20, 32)
+	SetTabPiece(tab.Middle, TAB_FILE .. "InActiveTab", 0.15625, 0.84375, 1, nil, 32)
+	SetTabPiece(tab.Right, TAB_FILE .. "InActiveTab", 0.84375, 1, 1, 20, 32)
+	SetTabPiece(tab.LeftActive, TAB_FILE .. "ActiveTab", 0, 0.15625, 0.546875, 20, 35)
+	SetTabPiece(tab.MiddleActive, TAB_FILE .. "ActiveTab", 0.15625, 0.84375, 0.546875, nil, 35)
+	SetTabPiece(tab.RightActive, TAB_FILE .. "ActiveTab", 0.84375, 1, 0.546875, 20, 35)
+	SetTabPiece(tab.LeftHighlight, TAB_FILE .. "Tab-RealHighlight", 0, 0.203125, 1, 26, 37)
+	SetTabPiece(tab.MiddleHighlight, TAB_FILE .. "Tab-RealHighlight", 0.203125, 0.796875, 1, nil, 37)
+	SetTabPiece(tab.RightHighlight, TAB_FILE .. "Tab-RealHighlight", 0.796875, 1, 1, 26, 37)
 
 	tab.Left:ClearAllPoints()
 	tab.Left:SetPoint("TOPLEFT", 0, -1)
@@ -224,10 +225,74 @@ local function SkinTabs(frame)
 	end
 end
 
+local BOOK_TAB_WIDTH = 128
+local bookTabs = {}
+
 local function TabResized(tab, padding, absoluteSize)
-	if tabSkinned[tab] and not absoluteSize then
+	if bookTabs[tab] then
+		tab:SetWidth(BOOK_TAB_WIDTH)
+	elseif tabSkinned[tab] and not absoluteSize then
 		tab:SetWidth(tab:GetWidth() + 20)
 	end
+end
+
+local function SkinBookTabs()
+	local previous
+	for _, tab in ipairs(GetTabs(SpellBookFrame)) do
+		bookTabs[tab] = true
+		tabSkinned[tab] = true
+		for _, texture in ipairs(tab.TabTextures) do
+			texture:SetAlpha(0)
+		end
+		local background = tab:CreateTexture(nil, "BACKGROUND")
+		background:SetTexture("Interface\\SpellBook\\UI-SpellBook-Tab-Unselected")
+		background:SetAllPoints()
+		tab:SetHighlightTexture("Interface\\SpellBook\\UI-SpellbookPanel-Tab-Highlight", "ADD")
+		tab:SetHitRectInsets(15, 14, 13, 15)
+		tab:SetSize(BOOK_TAB_WIDTH, 64)
+		tab.selectedTextY = 3
+		tab.deselectedTextY = 3
+		tab:ClearAllPoints()
+		if previous then
+			tab:SetPoint("LEFT", previous, "RIGHT", -20, 0)
+		else
+			tab:SetPoint("TOPLEFT", SpellBookFrame, "BOTTOMLEFT", 0, 18)
+		end
+		previous = tab
+	end
+end
+
+local function TopTabResized(tab)
+	tab:SetWidth(tab.Text:GetStringWidth() + 31)
+end
+
+local function SkinTopTab(tab)
+	local inactive, active = "Interface\\HelpFrame\\HelpFrameTab-Inactive", "Interface\\HelpFrame\\HelpFrameTab-Active"
+	SetTabPiece(tab.Left, inactive, 0, 0.25, 1, 16, 32)
+	SetTabPiece(tab.Middle, inactive, 0.25, 0.75, 1, nil, 32)
+	SetTabPiece(tab.Right, inactive, 0.75, 1, 1, 16, 32)
+	SetTabPiece(tab.LeftActive, active, 0, 0.25, 1, 16, 32)
+	SetTabPiece(tab.MiddleActive, active, 0.25, 0.75, 1, nil, 32)
+	SetTabPiece(tab.RightActive, active, 0.75, 1, 1, 16, 32)
+	tab.Left:ClearAllPoints()
+	tab.Left:SetPoint("BOTTOMLEFT")
+	tab.Right:ClearAllPoints()
+	tab.Right:SetPoint("BOTTOMRIGHT")
+	tab.LeftActive:ClearAllPoints()
+	tab.LeftActive:SetPoint("BOTTOMLEFT", 0, -3)
+	tab.RightActive:ClearAllPoints()
+	tab.RightActive:SetPoint("BOTTOMRIGHT", 0, -3)
+	for _, texture in ipairs({ tab.LeftHighlight, tab.MiddleHighlight, tab.RightHighlight }) do
+		texture:SetAlpha(0)
+	end
+	tab:SetHighlightTexture("Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight", "ADD")
+	local highlight = tab:GetHighlightTexture()
+	highlight:ClearAllPoints()
+	highlight:SetPoint("BOTTOMLEFT", 2, -8)
+	highlight:SetPoint("BOTTOMRIGHT", 2, -8)
+	highlight:SetHeight(32)
+	TopTabResized(tab)
+	M:SecureHook(tab, "UpdateTabWidth", TopTabResized)
 end
 
 local NPC_FRAMES = {
@@ -670,6 +735,15 @@ function M:EnableBags()
 	self:UpdateBags()
 end
 
+function M:ResizeSpellBook()
+	if InCombatLockdown() then
+		self:RegisterEvent("PLAYER_REGEN_ENABLED", "ResizeSpellBook")
+		return
+	end
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	SpellBookFrame:SetSize(550, 525)
+end
+
 function M:EnablePanels()
 	self:SecureHook("PanelTemplates_TabResize", TabResized)
 	for _, name in ipairs(PORTRAIT_PANELS) do
@@ -689,9 +763,14 @@ function M:EnablePanels()
 		frame.CloseButton:ClearAllPoints()
 		frame.CloseButton:SetPoint("TOPRIGHT", 5.6, 5)
 	end
+	SkinBookTabs()
 	for frame in pairs(skinned) do
 		SkinTabs(frame)
 	end
+	for _, tab in ipairs(FriendsTabHeader.TabSystem.tabs) do
+		SkinTopTab(tab)
+	end
+	self:ResizeSpellBook()
 	CharacterFrameTab1:ClearAllPoints()
 	CharacterFrameTab1:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMLEFT", 0, -30)
 	self:SecureHook("PetPaperDollFrame_UpdateIsAvailable", function() AnchorTabs(CharacterFrame) end)
