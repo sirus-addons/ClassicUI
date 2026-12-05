@@ -735,6 +735,11 @@ local function SkinMicroState(button)
 	end
 end
 
+-- DF hides the normal texture on hover because its highlight art includes the icon
+local function ShowMicroIcon(button)
+	button:GetNormalTexture():SetAlpha(1)
+end
+
 local function SkinMicroButton(button)
 	local texName = microTexture[button]
 	if texName == nil then
@@ -820,6 +825,7 @@ function M:SetupMicroButtons()
 		SkinMicroButton(button)
 		self:SecureHook(button, "SetPushed", SkinMicroState)
 		self:SecureHook(button, "SetNormal", SkinMicroState)
+		self:SecureHook(button, "OnEnter", ShowMicroIcon)
 	end
 	BattlePassMicroButton:SetParent(hider)
 	self:SecureHook("LoadMicroButtonTextures", SkinMicroButton)
