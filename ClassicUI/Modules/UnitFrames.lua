@@ -29,6 +29,7 @@ local nativeTextures = {}
 local categoryBorders = {}
 local nameBackgrounds = {}
 local skinnedTargets = {}
+local skinnedBosses = {}
 
 local function Point(region, point, relativeTo, relativePoint, x, y)
 	x, y = x or 0, y or 0
@@ -468,14 +469,12 @@ local function FocusSize()
 	end
 end
 
-local function SkinTarget(frame, place)
+local function TargetArt(frame)
 	local name = frame:GetName()
 	local textureFrame = frame.TextureFrame
-	skinnedTargets[frame] = true
 	local flash = textureFrame.Flash
 	flash:SetParent(frame)
 	flash:SetDrawLayer("BACKGROUND")
-	flash:SetTexture(TF.."UI-TargetingFrame-Flash")
 	frame.Background:SetSize(119, 41)
 	Point(frame.Background, "TOPRIGHT", frame, "TOPRIGHT", -106, -22)
 	local nameBackground = frame:CreateTexture(nil, "BORDER")
@@ -514,8 +513,14 @@ local function SkinTarget(frame, place)
 	frame.ManaBar:SetSize(119, 12)
 	Point(frame.ManaBar, "TOPRIGHT", frame, "TOPRIGHT", -106, -52)
 	Hide(frame.bossTexture)
-	SkinCategoryBox(frame.CategoryBox, frame, true)
 	SkinBars(frame.HealthBar, frame.ManaBar)
+end
+
+local function SkinTarget(frame, place)
+	skinnedTargets[frame] = true
+	TargetArt(frame)
+	frame.TextureFrame.Flash:SetTexture(TF.."UI-TargetingFrame-Flash")
+	SkinCategoryBox(frame.CategoryBox, frame, true)
 	UpdateBorder(frame)
 	TargetFaction(frame)
 
@@ -587,7 +592,13 @@ end
 
 local function SpellbarPosition(bar)
 	local parent = bar:GetParent()
-	if bar.boss or not skinnedTargets[parent] then
+	if bar.boss then
+		if skinnedBosses[parent] then
+			Point(bar, "TOPLEFT", parent, "BOTTOMLEFT", 25, 10)
+		end
+		return
+	end
+	if not skinnedTargets[parent] then
 		return
 	end
 	local unit = parent.unit
@@ -628,7 +639,7 @@ local function SkinTargets()
 	hooksecurefunc("UnitFrameVip_Update", UpdateBorder)
 	hooksecurefunc("TargetFrame_CheckClassification", UpdateBorder)
 	hooksecurefunc("TargetFrame_CheckFaction", function(frame)
-		if skinnedTargets[frame] then
+		if skinnedTargets[frame] or skinnedBosses[frame] then
 			TargetFaction(frame)
 		end
 	end)
@@ -658,6 +669,38 @@ local function SkinTargets()
 			Protected(PlaceTarget)
 		end
 	end)
+end
+
+local function PlaceBosses()
+	if not IsDefault(BossTargetFrameContainer) then
+		return
+	end
+	Point(Boss1TargetFrame, "TOPRIGHT", BossTargetFrameContainer, "TOPRIGHT", 60, 0)
+	for i = 2, MAX_BOSS_FRAMES do
+		Point(_G["Boss"..i.."TargetFrame"], "TOPLEFT", _G["Boss"..(i - 1).."TargetFrame"], "BOTTOMLEFT", 0, -30)
+	end
+end
+
+local function SkinBosses()
+	for i = 1, MAX_BOSS_FRAMES do
+		local frame = _G["Boss"..i.."TargetFrame"]
+		skinnedBosses[frame] = true
+		TargetArt(frame)
+		Art(frame.borderTexture, TF.."UI-UnitFrame-Boss", 232, 100, 0.09375, 1, 0, 0.78125)
+		Point(frame.borderTexture, "TOPLEFT", frame, "TOPLEFT")
+		frame.borderTexture:SetVertexColor(1, 1, 1)
+		Art(frame.TextureFrame.Flash, TF.."UI-UnitFrame-Boss-Flash", 242, 93, 0, 0.945, 0, 0.73125)
+		Point(frame.TextureFrame.Flash, "TOPLEFT", frame, "TOPLEFT", -24, 0)
+		Point(frame.levelText, "CENTER", frame, "CENTER", 12, -16)
+		Point(frame.raidTargetIcon, "RIGHT", frame, "RIGHT", -90, 0)
+		Point(frame.threatNumericIndicator, "BOTTOM", frame, "TOP", -85, -22)
+		TargetFaction(frame)
+		SpellbarPosition(frame.spellbar)
+	end
+	hooksecurefunc(BossTargetFrameContainer, "Layout", function()
+		Protected(PlaceBosses)
+	end)
+	Protected(PlaceBosses)
 end
 
 local function PetArt()
@@ -811,6 +854,30 @@ local function SkinParty(frame)
 	end)
 end
 
+local function PlaceParty()
+	if IsDefault(PartyFrame) then
+		Point(PartyFrame, "TOPLEFT", CompactRaidFrameManager, "TOPRIGHT", 0, -20)
+	end
+	for i = 2, MAX_PARTY_MEMBERS do
+		Point(_G["PartyMemberFrame"..i], "TOPLEFT", _G["PartyMemberFrame"..(i - 1)].PetFrame, "BOTTOMLEFT", -23, -10)
+	end
+end
+
+local function SkinPartyFrames()
+	for i = 1, MAX_PARTY_MEMBERS do
+		SkinParty(_G["PartyMemberFrame"..i])
+	end
+	hooksecurefunc(PartyFrame, "Layout", function()
+		Protected(PlaceParty)
+	end)
+	if PartyFrame.ApplySystemAnchor then
+		hooksecurefunc(PartyFrame, "ApplySystemAnchor", function()
+			Protected(PlaceParty)
+		end)
+	end
+	Protected(PlaceParty)
+end
+
 local function MenuBarTop()
 	local width, height = string.match((({ GetScreenResolutions() })[GetCurrentResolution()] or ""), "(%d+).-(%d+)")
 	if width and tonumber(width) / tonumber(height) > 4 / 3 then
@@ -888,7 +955,7 @@ local function CastBarLook(bar, look)
 	shield:ClearAllPoints()
 	text:ClearAllPoints()
 	if small then
-		bar:SetSize(150, 10)
+		bar:SetSize(bar.boss and 120 or 150, 10)
 		border:SetSize(0, 49)
 		border:SetPoint("TOPLEFT", -23, 20)
 		border:SetPoint("TOPRIGHT", 23, 20)
@@ -1011,6 +1078,9 @@ local function SkinCastBars()
 	SkinCastBar(PetCastingBarFrame)
 	SkinCastBar(TargetFrameSpellBar, "UNITFRAME")
 	SkinCastBar(FocusFrameSpellBar, "UNITFRAME")
+	for i = 1, MAX_BOSS_FRAMES do
+		SkinCastBar(_G["Boss"..i.."TargetFrameSpellBar"], "UNITFRAME")
+	end
 	hooksecurefunc("CastingBarFrame_SetLook", function(bar, look)
 		if skinnedCastBars[bar] then
 			CastBarLook(bar, look)
@@ -1038,10 +1108,9 @@ end
 function M:OnEnable()
 	SkinPlayer()
 	SkinTargets()
+	SkinBosses()
 	SkinPet()
-	for i = 1, MAX_PARTY_MEMBERS or 4 do
-		SkinParty(_G["PartyMemberFrame"..i])
-	end
+	SkinPartyFrames()
 	SkinTotems()
 	SkinCastBars()
 
