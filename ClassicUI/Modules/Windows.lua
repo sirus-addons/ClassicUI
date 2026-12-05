@@ -55,6 +55,150 @@ local function SkinCloseButton(button)
 	button:GetHighlightTexture():SetTexCoord(0, 1, 0, 1)
 end
 
+local SCROLL_FILE = "Interface\\Buttons\\UI-ScrollBar-"
+local SCROLL_TRACK_FILE = "Interface\\PaperDollInfoFrame\\UI-Character-ScrollBar"
+local KNOB_HEIGHT = 24
+
+local SCROLL_BARS = {
+	ReputationListScrollFrameScrollBar = { 6, -16, 16 },
+	WhoListScrollFrameScrollBar = { 6, -16, 16 },
+	TokenFrameContainerScrollBar = { 0, -12, 11, hybrid = true, track = true },
+	QuestLogScrollFrameScrollBar = { 0, -13, 14, hybrid = true },
+	QuestLogDetailScrollFrameScrollBar = { 6, -13, 16 },
+	GossipGreetingScrollFrameScrollBar = { 6, -16, 16 },
+	QuestGreetingScrollFrameScrollBar = { 6, -16, 16 },
+	QuestDetailScrollFrameScrollBar = { 6, -16, 16 },
+	QuestProgressScrollFrameScrollBar = { 6, -16, 16 },
+	QuestRewardScrollFrameScrollBar = { 6, -16, 16 },
+}
+
+local function SkinScrollButton(button, direction)
+	local file = SCROLL_FILE .. "Scroll" .. direction .. "Button-"
+	button:SetSize(18, 16)
+	button:SetNormalTexture(file .. "Up")
+	button:SetPushedTexture(file .. "Down")
+	button:SetDisabledTexture(file .. "Disabled")
+	button:SetHighlightTexture(file .. "Highlight", "ADD")
+	for _, texture in ipairs({ button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture(), button:GetHighlightTexture() }) do
+		texture:SetTexCoord(0.2, 0.8, 0.25, 0.75)
+		texture:ClearAllPoints()
+		texture:SetAllPoints()
+	end
+	if button.Texture then
+		button.Texture:SetAlpha(0)
+	end
+end
+
+local function SetKnob(texture)
+	texture:SetTexture(SCROLL_FILE .. "Knob")
+	texture:SetTexCoord(0.2, 0.8, 0.125, 0.875)
+	texture:SetSize(18, KNOB_HEIGHT)
+end
+
+local function SetTrackPiece(texture, left, right, top, bottom)
+	texture:SetTexture(SCROLL_TRACK_FILE)
+	texture:SetTexCoord(left, right, top, bottom)
+	texture:SetHorizTile(false)
+	texture:SetVertTile(false)
+end
+
+local function SkinSliderScrollBar(bar, layout)
+	for _, key in ipairs({ "ThumbTextureTop", "ThumbTextureMiddle", "ThumbTextureBottom" }) do
+		bar[key]:SetAlpha(0)
+	end
+	if layout.track then
+		SetTrackPiece(bar.Top, 0, 0.484375, 0, 0.2)
+		bar.Top:SetSize(27, 48)
+		bar.Top:SetPoint("TOPLEFT", -4, 17)
+		SetTrackPiece(bar.Bottom, 0.515625, 1, 0.1440625, 0.4140625)
+		bar.Bottom:SetSize(27, 64)
+		bar.Bottom:SetPoint("BOTTOMLEFT", -4, -15)
+		SetTrackPiece(bar.Middle, 0, 0.484375, 0.1640625, 1)
+	else
+		bar.Top:SetAlpha(0)
+		bar.Middle:SetAlpha(0)
+		bar.Bottom:SetAlpha(0)
+	end
+	local thumb = bar:GetThumbTexture()
+	SetKnob(thumb)
+	M:SecureHook(bar, "UpdateThumbSize", function() thumb:SetHeight(KNOB_HEIGHT) end)
+
+	local offset = layout.hybrid and 2 or 0
+	SkinScrollButton(bar.ScrollUpButton, "Up")
+	bar.ScrollUpButton:ClearAllPoints()
+	bar.ScrollUpButton:SetPoint("BOTTOM", bar, "TOP", 0, -offset)
+	SkinScrollButton(bar.ScrollDownButton, "Down")
+	bar.ScrollDownButton:ClearAllPoints()
+	bar.ScrollDownButton:SetPoint("TOP", bar, "BOTTOM", 0, offset)
+	bar:SetWidth(layout.hybrid and 20 or 16)
+end
+
+local function UpdateMinimalKnob(bar)
+	local thumb, track = bar:GetThumb(), bar:GetTrack()
+	thumb:SetHeight(KNOB_HEIGHT)
+	thumb:SetPoint("TOP", track, "TOP", 0, -(track:GetHeight() - KNOB_HEIGHT) * bar:GetScrollPercentage())
+end
+
+local function SkinMinimalScrollBar(bar, layout)
+	local track, thumb = bar:GetTrack(), bar:GetThumb()
+	track.Begin:SetAlpha(0)
+	track.Middle:SetAlpha(0)
+	track.End:SetAlpha(0)
+	thumb.Begin:SetAlpha(0)
+	thumb.Middle:SetAlpha(0)
+	thumb.End:SetAlpha(0)
+	thumb:SetWidth(18)
+	local knob = thumb:CreateTexture(nil, "ARTWORK")
+	SetKnob(knob)
+	knob:SetAllPoints()
+
+	bar:SetWidth(16)
+	track:SetWidth(16)
+	track:ClearAllPoints()
+	track:SetPoint("TOP", 0, -16)
+	track:SetPoint("BOTTOM", 0, 16)
+	SkinScrollButton(bar.Back, "Up")
+	SkinScrollButton(bar.Forward, "Down")
+
+	local scrollFrame = bar:GetParent()
+	bar:ClearAllPoints()
+	bar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", layout[1], layout[2] + 16)
+	bar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", layout[1], layout[3] - 16)
+
+	M:SecureHook(bar, "Update", UpdateMinimalKnob)
+	track:HookScript("OnSizeChanged", function() UpdateMinimalKnob(bar) end)
+	UpdateMinimalKnob(bar)
+end
+
+local function SkinScrollBars()
+	for name, layout in pairs(SCROLL_BARS) do
+		local bar = _G[name]
+		if bar then
+			if bar.GetThumb then
+				SkinMinimalScrollBar(bar, layout)
+			else
+				SkinSliderScrollBar(bar, layout)
+				local scrollFrame = bar:GetParent()
+				bar:ClearAllPoints()
+				bar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", layout[1], layout[2])
+				bar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", layout[1], layout[3])
+			end
+		end
+	end
+end
+
+local function SetExpandTexture(button, collapsed)
+	local file = collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up"
+	button:SetNormalTexture(file)
+	button:SetPushedTexture(file)
+	for _, texture in ipairs({ button:GetNormalTexture(), button:GetPushedTexture(), button:GetHighlightTexture() }) do
+		texture:SetTexCoord(0, 1, 0, 1)
+		texture:SetSize(16, 16)
+		texture:ClearAllPoints()
+		texture:SetPoint("LEFT", 3, 0)
+	end
+end
+
 local function GetInsetBottomOffset(inset)
 	for i = 1, inset:GetNumPoints() do
 		local point, _, _, _, y = inset:GetPoint(i)
@@ -419,6 +563,191 @@ local function SkinNPCFrame(frame, layout)
 	end
 end
 
+local aligning
+
+local function AlignNPCFrame(frame, point, relativeTo, relativePoint, x, y)
+	local layout = UIPanelWindows[frame:GetName()]
+	if aligning or not layout or point ~= "TOPLEFT" or relativePoint ~= "TOPLEFT" or (relativeTo ~= "UIParent" and relativeTo ~= UIParent) then
+		return
+	end
+	aligning = true
+	frame:SetPoint(point, relativeTo, relativePoint, x - (tonumber(layout.xOffset) or 0), y - (tonumber(layout.yOffset) or 0))
+	aligning = nil
+end
+
+local REPUTATION_LINES = "Interface\\PaperDollInfoFrame\\UI-Character-ReputationLines"
+local reputationLines = {}
+
+local function GetReputationLines(row)
+	local lines = reputationLines[row]
+	if not lines then
+		local left = row:CreateTexture(nil, "OVERLAY")
+		left:SetTexture(REPUTATION_LINES)
+		left:SetHeight(2)
+		left:SetHorizTile(true)
+		local bottom = row:CreateTexture(nil, "OVERLAY")
+		bottom:SetTexture(REPUTATION_LINES)
+		bottom:SetWidth(2)
+		bottom:SetHorizTile(true)
+		bottom:SetPoint("TOP", row.ExpandOrCollapseButton, "CENTER", 5, 0)
+		lines = { left = left, bottom = bottom }
+		reputationLines[row] = lines
+	end
+	return lines
+end
+
+local function DrawVerticalLine(texture, rows)
+	if texture == ReputationFrameTopTreeTexture or texture == ReputationFrameTopTreeTexture2 then
+		ReputationBar_DrawVerticalLine(texture, rows)
+		return
+	end
+	local height = rows * REPUTATIONFRAME_ROWSPACING
+	texture:SetHeight(height)
+	-- Rotated coords: only horizontal wrap repeats the dots on a Lua-created texture.
+	texture:SetTexCoord(0, 0, height / 2, 0, 0, 0.25, height / 2, 0.25)
+	texture:Show()
+end
+
+local function UpdateReputation()
+	local offset = FauxScrollFrame_GetOffset(ReputationListScrollFrame)
+	local numFactions = GetNumFactions()
+	local parent, parentRows, child, childRows = ReputationFrameTopTreeTexture, 0, ReputationFrameTopTreeTexture2, 0
+	for i = 1, NUM_FACTIONS_DISPLAYED do
+		local index = offset + i
+		if index > numFactions then
+			break
+		end
+		local row = _G["ReputationBar" .. i]
+		local button = row.ExpandOrCollapseButton
+		local lines = GetReputationLines(row)
+		local _, _, _, _, _, _, _, _, isHeader, isCollapsed, _, _, isChild = GetFactionInfo(index)
+		row.HeaderButton:Hide()
+		lines.left:Hide()
+		lines.bottom:Hide()
+		if isHeader then
+			button:Show()
+			SetExpandTexture(button, isCollapsed)
+		end
+		if isHeader and not isChild then
+			if parentRows == 0 then
+				parent:Hide()
+			end
+			parent, parentRows = lines.bottom, 0
+		elseif isHeader then
+			ReputationBar_DrawHorizontalLine(lines.left, 11, button)
+			if childRows == 0 then
+				child:Hide()
+			end
+			child, childRows = lines.bottom, 0
+			parentRows = parentRows + 1
+			DrawVerticalLine(parent, parentRows)
+		elseif isChild then
+			ReputationBar_DrawHorizontalLine(lines.left, 11, row.Background)
+			parentRows, childRows = parentRows + 1, childRows + 1
+			DrawVerticalLine(child, childRows)
+		else
+			ReputationBar_DrawHorizontalLine(lines.left, 13, row.Background)
+			parentRows = parentRows + 1
+			DrawVerticalLine(parent, parentRows)
+		end
+	end
+	for index = offset + NUM_FACTIONS_DISPLAYED + 1, numFactions do
+		local _, _, _, _, _, _, _, _, isHeader, _, _, _, isChild = GetFactionInfo(index)
+		if isHeader and not isChild then
+			break
+		elseif isHeader or not isChild then
+			DrawVerticalLine(parent, parentRows + 1)
+		else
+			DrawVerticalLine(child, childRows + 1)
+		end
+		break
+	end
+end
+
+local function SkinReputation()
+	ReputationListScrollFrame:SetWidth(310)
+	ReputationBar1:SetPoint("TOPRIGHT", ReputationFrame, "TOPRIGHT", -40, -68)
+	for i = 1, NUM_FACTIONS_DISPLAYED do
+		local button = _G["ReputationBar" .. i].ExpandOrCollapseButton
+		button:SetSize(13, 13)
+		button:SetHitRectInsets(1, -4, -2, -2)
+	end
+	local scrollFrame = ReputationListScrollFrame
+	local top = NewTexture(scrollFrame, "BACKGROUND", nil, "TOPLEFT", scrollFrame, "TOPRIGHT", -2, 5)
+	SetTrackPiece(top, 0, 0.484375, 0, 1)
+	top:SetSize(31, 256)
+	local bottom = NewTexture(scrollFrame, "BACKGROUND", nil, "BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", -2, -4)
+	SetTrackPiece(bottom, 0.515625, 1, 0, 0.421875)
+	bottom:SetSize(31, 108)
+	M:SecureHook("ReputationFrame_Update", UpdateReputation)
+end
+
+local tokenArt = {}
+
+local function SkinTokenButton(button, index)
+	local header = button.HeaderButton
+	for _, key in ipairs({ "Left", "Middle", "Right", "HighlightLeft", "HighlightMiddle", "HighlightRight" }) do
+		header[key]:SetAlpha(0)
+	end
+	local file = "Interface\\TokenFrame\\UI-TokenFrame-CategoryButton"
+	local right = NewTexture(header, "BORDER", nil, "RIGHT")
+	right:SetTexture(file)
+	right:SetTexCoord(0, 0.14453125, 0.296875, 0.578125)
+	right:SetSize(37, 18)
+	local left = NewTexture(header, "BORDER", nil, "LEFT")
+	left:SetPoint("RIGHT", right, "LEFT")
+	left:SetTexture(file)
+	left:SetTexCoord(0, 1, 0, 0.28125)
+	left:SetHeight(18)
+	local highlight = NewTexture(header, "HIGHLIGHT", nil, "TOPLEFT", 3, -2)
+	highlight:SetPoint("BOTTOMRIGHT", -3, 2)
+	highlight:SetTexture(file)
+	highlight:SetTexCoord(0, 1, 0.609375, 0.796875)
+	highlight:SetBlendMode("ADD")
+	local icon = NewTexture(header, "ARTWORK", nil, "RIGHT", -8, 0)
+	icon:SetTexture("Interface\\Buttons\\UI-PlusMinus-Buttons")
+	icon:SetSize(7, 7)
+	header.Name:ClearAllPoints()
+	header.Name:SetPoint("CENTER")
+	header.Name:SetJustifyH("CENTER")
+	header.Name:SetFontObject(GameFontNormal)
+	if index % 2 == 0 then
+		local stripe = button:CreateTexture(nil, "BACKGROUND")
+		stripe:SetAllPoints()
+		stripe:SetTexture(1, 1, 1, 0.08)
+	end
+	tokenArt[button] = icon
+	return icon
+end
+
+local function UpdateTokenHeaders()
+	for i, button in ipairs(TokenFrameContainer.buttons) do
+		local icon = tokenArt[button] or SkinTokenButton(button, i)
+		if button.isExpanded then
+			icon:SetTexCoord(0.5625, 1, 0, 0.4375)
+		else
+			icon:SetTexCoord(0, 0.4375, 0, 0.4375)
+		end
+	end
+end
+
+local function UpdateQuestLogHeaders()
+	for _, button in ipairs(QuestLogScrollFrame.buttons) do
+		local _, _, _, _, isHeader, isCollapsed = GetQuestLogTitle(button:GetID())
+		if isHeader and button:IsShown() then
+			SetExpandTexture(button, isCollapsed)
+		end
+	end
+end
+
+local function UpdateHybridLists(scrollFrame)
+	if scrollFrame == TokenFrameContainer then
+		UpdateTokenHeaders()
+	elseif scrollFrame == QuestLogScrollFrame then
+		UpdateQuestLogHeaders()
+	end
+end
+
 local bagSkinned = {}
 
 local function SkinBag(frame)
@@ -634,6 +963,8 @@ local function UpdateBackpackSearch(frame)
 	if frame:GetID() ~= 0 or BagItemSearchBox.anchorBag ~= frame then
 		return
 	end
+	BagItemAutoSortButton:Hide()
+	BagExpirationItemButton:SetPoint("RIGHT", frame.CloseButton, "LEFT", 3, 0)
 	BagKeyRingFrame:ClearAllPoints()
 	BagKeyRingFrame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -9, -28)
 	BagItemSearchBox:ClearAllPoints()
@@ -754,7 +1085,11 @@ function M:EnablePanels()
 	end
 	for name, layout in pairs(NPC_FRAMES) do
 		SkinNPCFrame(_G[name], layout)
+		self:SecureHook(_G[name], "SetPoint", AlignNPCFrame)
 	end
+	SkinScrollBars()
+	SkinReputation()
+	self:SecureHook("HybridScrollFrame_Update", UpdateHybridLists)
 	for _, name in ipairs(NINESLICE_PANELS) do
 		local frame = _G[name]
 		skinned[frame] = true
