@@ -36,6 +36,11 @@ local MICRO_BUTTONS = {
 	{ "MainMenuMicroButton", "MainMenu" },
 }
 
+local VEHICLE_MICRO_BUTTONS = {
+	"CharacterMicroButton", "SpellbookMicroButton", "AchievementMicroButton", "QuestLogMicroButton", "SocialsMicroButton",
+	"GuildMicroButton", "LFDMicroButton", "CollectionsMicroButton", "EncounterJournalMicroButton", "MainMenuMicroButton",
+}
+
 local BAR_BUTTONS = {
 	ActionButton = 12,
 	MultiBarBottomLeftButton = 12,
@@ -45,6 +50,90 @@ local BAR_BUTTONS = {
 	ShapeshiftButton = 10,
 	PossessButton = 2,
 	PetActionButton = 10,
+	VehicleMenuBarActionButton = 6,
+}
+
+local VEHICLE = "Interface\\Vehicles\\UI-Vehicles-"
+local ENDCAP = VEHICLE .. "Endcap"
+local ORGANIC = VEHICLE .. "Elements-Organic"
+local BOTTLE = VEHICLE .. "Endcap-Organic-bottle"
+local FUELTANK = VEHICLE .. "FuelTank"
+local BORDER = "Interface\\Vehicles\\UI-Vehicle-Frame-Border"
+local BORDER_ORGANIC = BORDER .. "-Organic"
+local TOOLTIP_BG = "Interface\\Tooltips\\UI-Tooltip-Background"
+
+-- width and art[12] are indexed by pitch state: 1 = no pitch, 2 = pitch
+local VEHICLE_SKINS = {
+	Mechanical = {
+		width = { 888, 970 },
+		micro = -341,
+		actions = { -735, 15, 1 },
+		pitchUp = { 38, 36, "BOTTOMLEFT", 146, 41 },
+		pitchDown = { 38, 36, "BOTTOMLEFT", 146, 3 },
+		leave = { 50, 47, "BOTTOMRIGHT", -148, 18 },
+		slider = { 31, 80, 192, 3, ENDCAP, marker = { 1, 0, 0 } },
+		health = { 33, 72, "BOTTOMLEFT", 96, 10 },
+		power = { 33, 72, "BOTTOMRIGHT", -98, 10 },
+		healthBG = { 38, 92, -2, FUELTANK, 0.5390625, 0.953125, 0, 1 },
+		powerBG = { 38, 92, -2, FUELTANK, 0.5390625, 0.953125, 0, 1 },
+		overlay = { 44, 92, -5, FUELTANK, 0.015625, 0.4921875, 0, 1 },
+		art = {
+			{ "BACKGROUND", 141, 74, "BOTTOMLEFT", 0, 0, ENDCAP, 0, 0.55078125, 0, 0.2890625 },
+			{ "BACKGROUND", 141, 74, "BOTTOMRIGHT", 0, 0, ENDCAP, 0.55078125, 0, 0, 0.2890625 },
+			{ "ARTWORK", 24, 96, "BOTTOMLEFT", 128, 0, ENDCAP, 0.50390625, 0.59765625, 0.30859375, 0.68359375 },
+			{ "BORDER", 44, 92, "BOTTOMLEFT", 145, -6, ENDCAP, 0.21484375, 0.38671875, 0.3203125, 0.6796875, 1 },
+			{ "ARTWORK", 24, 96, "BOTTOMRIGHT", -128, 0, ENDCAP, 0.90625, 1, 0.30859375, 0.68359375 },
+			{ "ARTWORK", 52, 96, "BOTTOMLEFT", 182, 0, ENDCAP, 0.59765625, 0.80078125, 0.30859375, 0.68359375, 1 },
+			{ "BORDER", 533, 85, "BOTTOMRIGHT", -212, 0, ENDCAP, 0, 2.08203125, 0.68359375, 1, nil, true },
+			{ "BORDER", 54, 92, "BOTTOMRIGHT", -145, -5, ENDCAP, 0, 0.2109375, 0.3203125, 0.6796875 },
+			{ "ARTWORK", 26, 96, "BOTTOMRIGHT", -193, 0, ENDCAP, 0.59765625, 0.69921875, 0.30859375, 0.68359375 },
+			{ "ARTWORK", 26, 96, "BOTTOMRIGHT", -335, 0, ENDCAP, 0.80078125, 0.90234375, 0.30859375, 0.68359375 },
+			{ "ARTWORK", 30, 16, "BOTTOMLEFT", 152, 80, BORDER, 0.25, 0.71875, 0, 1, 1 },
+			{ "ARTWORK", 375, 16, "BOTTOMRIGHT", -361, 80, BORDER, 0, 5.859375, 0, 1, nil, true },
+			{ "ARTWORK", 375, 16, "BOTTOMRIGHT", -361, -3, BORDER, 0, 5.859375, 0, 1, nil, true },
+			{ "ARTWORK", 41, 16, "BOTTOMRIGHT", -152, 80, BORDER, 0.1796875, 0.8203125, 0, 1 },
+			{ "ARTWORK", 116, 16, "BOTTOMRIGHT", -219, 80, BORDER, 0, 1.8125, 0, 1, nil, true },
+			{ "ARTWORK", 24, 50, "BOTTOMLEFT", 128, 0, ENDCAP, 0.70703125, 0.80078125, 0.48828125, 0.68359375, 2 },
+		},
+	},
+	Natural = {
+		width = { 869, 942 },
+		micro = -365,
+		actions = { -820, 26, 0.85 },
+		pitchUp = { 34, 35, "BOTTOMLEFT", 166, 41 },
+		pitchDown = { 34, 35, "BOTTOMLEFT", 166, 3 },
+		leave = { 50, 47, "BOTTOMRIGHT", -177, 15 },
+		slider = { 31, 82, 204, 0, ORGANIC, overlay = { 1, 0, 0 } },
+		health = { 38, 74, "BOTTOMLEFT", 119, 3 },
+		power = { 38, 74, "BOTTOMRIGHT", -119, 3 },
+		healthBG = { 40, 83, -2, TOOLTIP_BG, 0, 1, 0, 1, tooltip = true },
+		powerBG = { 40, 83, -2, TOOLTIP_BG, 0.5390625, 0.953125, 0, 1, tooltip = true },
+		overlay = { 46, 105, -5, BOTTLE, 0.46484375, 0.66015625, 0.0390625, 0.9375 },
+		art = {
+			{ "OVERLAY", 114, 128, "BOTTOMLEFT", 5, -15, BOTTLE, 0, 0.4453125, 0, 1 },
+			{ "OVERLAY", 114, 128, "BOTTOMRIGHT", -6, -15, BOTTLE, 0.4453125, 0, 0, 1 },
+			{ "ARTWORK", 92, 26, "BOTTOMRIGHT", -159, 73, ORGANIC, 0.640625, 1, 0.0546875, 0.15625 },
+			{ "BORDER", 76, 91, "BOTTOMRIGHT", -161, -10, ORGANIC, 0.00390625, 0.30078125, 0.3203125, 0.67578125 },
+			{ "BACKGROUND", 470, 85, "BOTTOMRIGHT", -237, 0, ORGANIC, 0, 1.8359375, 0.68359375, 1, nil, true },
+			{ "BORDER", 473, 16, "BOTTOMRIGHT", -237, 79, BORDER_ORGANIC, 0, 8.3125, 0, 1, nil, true },
+			{ "BORDER", 17, 84, "BOTTOMRIGHT", -363, 0, ORGANIC, 0.93359375, 1, 0.3515625, 0.6796875 },
+			{ "ARTWORK", 110, 25, "BOTTOMLEFT", 159, 76, ORGANIC, 0, 0.4296875, 0.0390625, 0.13671875 },
+			{ "BORDER", 18, 84, "BOTTOMLEFT", 221, 0, ORGANIC, 0.859375, 0.9296875, 0.3515625, 0.6796875, 1 },
+			{ "BORDER", 18, 84, "BOTTOMLEFT", 200, 0, ORGANIC, 0.859375, 0.9296875, 0.3515625, 0.6796875, 1 },
+			{ "BORDER", 48, 87, "BOTTOMLEFT", 160, -3, ORGANIC, 0.515625, 0.703125, 0.32421875, 0.6640625, 1 },
+			{ "BORDER", 328, 16, "BOTTOMRIGHT", -377, 0, BORDER_ORGANIC, 0, 8.3125, 0, 1, nil, true },
+			{ "ARTWORK", 77, 20, "BOTTOMRIGHT", -377, -3, ORGANIC, 0.640625, 1, 0.0546875, 0.15625 },
+			{ "ARTWORK", 77, 20, "BOTTOMRIGHT", -629, -3, ORGANIC, 1, 0.640625, 0.0546875, 0.15625 },
+			{ "ARTWORK", 31, 21, "BOTTOMRIGHT", -370, 75, ORGANIC, 0.640625, 0.78125, 0.06640625, 0.15625 },
+			{ "OVERLAY", 9, 103, "BOTTOMRIGHT", -158, 0, BOTTLE, 0.71484375, 0.7578125, 0, 1 },
+			{ "OVERLAY", 9, 103, "BOTTOMLEFT", 158, 0, BOTTLE, 0.7578125, 0.71484375, 0, 1 },
+		},
+	},
+}
+
+local VEHICLE_DF_ART = {
+	"_BG", "EndCapL", "EndCapR", "_Border", "Divider1", "Divider2", "Divider3", "ExitBG", "MicroBGL", "MicroBGR", "_MicroBGMid",
+	"ButtonBGL", "ButtonBGR", "_ButtonBGMid", "PitchOverlay", "PitchButtonBG", "PitchBG", "PitchMarker",
 }
 
 local hider = CreateFrame("Frame")
@@ -54,6 +143,9 @@ local skinned = {}
 local grayHotKey = {}
 local normalSize = {}
 local microTexture = {}
+local vehicleButton = {}
+local hiddenMicro = {}
+local vehicleArt
 
 local function Base(frame, method, ...)
 	return getmetatable(frame).__index[method](frame, ...)
@@ -106,7 +198,12 @@ end
 
 local function PlaceHotKey(button)
 	local hotkey = button.HotKey or _G[button:GetName() .. "HotKey"]
-	if skinned[button] and hotkey then
+	if not skinned[button] or not hotkey then
+		return
+	end
+	if vehicleButton[button] then
+		Place(hotkey, "TOPLEFT", button, "TOPLEFT", -20, -4)
+	else
 		Place(hotkey, "TOPLEFT", button, "TOPLEFT", hotkey:GetText() == RANGE_INDICATOR and 1 or -2, -2)
 	end
 end
@@ -187,8 +284,13 @@ local function SkinActionButton(button)
 	end
 
 	local cooldown = button.cooldown or _G[name .. "Cooldown"]
-	Place(cooldown, "CENTER", button, "CENTER", 0, -1)
-	cooldown:SetSize(36, 36)
+	if vehicleButton[button] then
+		cooldown:ClearAllPoints()
+		cooldown:SetAllPoints(button)
+	else
+		Place(cooldown, "CENTER", button, "CENTER", 0, -1)
+		cooldown:SetSize(36, 36)
+	end
 end
 
 local function SetButtonSize(prefix, size)
@@ -425,9 +527,162 @@ function M:UpdateBars()
 	end
 	local petTop = 97 + (bottomLeft and 45 or 0) + (aboveShapeshift and 45 or 0) + repOffset + maxOffset
 	PlaceBar(PetActionBarFrame, 509, 43, "BOTTOMLEFT", UIParent, "BOTTOM", petX - 512, petTop - 43)
+	if PetActionBarFrame:GetFrameStrata() == "MEDIUM" then
+		Base(PetActionBarFrame, "SetFrameStrata", "LOW")
+		Base(PetActionBarFrame, "SetFrameLevel", 2)
+		for i = 1, BAR_BUTTONS.PetActionButton do
+			Base(_G["PetActionButton" .. i], "SetFrameStrata", "MEDIUM")
+			Base(_G["PetActionButton" .. i], "SetFrameLevel", 3)
+		end
+	end
 	LayoutButtons("PetActionButton", PetActionBarFrame, true, 36, 2, 30)
 	self.petLeft:SetShown(not bottomLeft and not aboveShapeshift)
 	self.petRight:SetShown(not bottomLeft and not aboveShapeshift)
+
+	self:LayoutVehicleButtons()
+end
+
+local function VehicleSkin()
+	local state = VehicleMenuBar.currPitchVisible and 2 or 1
+	return VEHICLE_SKINS[VehicleMenuBar.currSkin] or VEHICLE_SKINS.Mechanical, state
+end
+
+function M:LayoutVehicleButtons()
+	local skin, state = VehicleSkin()
+	local x, y, scale = skin.actions[1], skin.actions[2], skin.actions[3]
+	local prev
+	for i = 1, BAR_BUTTONS.VehicleMenuBarActionButton do
+		local button = _G["VehicleMenuBarActionButton" .. i]
+		Base(button, "SetScale", scale)
+		Base(button, "SetSize", 60, 60)
+		Base(button, "ClearAllPoints")
+		if prev then
+			Base(button, "SetPoint", "LEFT", prev, "RIGHT", 2, 0)
+		else
+			-- BOTTOM, because VehicleMenuBar_SetSkin re-anchors button 1 by this point
+			Base(button, "SetPoint", "BOTTOM", VehicleMenuBar, "BOTTOM", skin.width[state] / (2 * scale) + x + 30, y)
+		end
+		prev = button
+	end
+end
+
+local function SkinVehicleButton(button, info, file, left, right, top, bottom)
+	button:SetSize(info[1], info[2])
+	Place(button, info[3], vehicleArt, info[3], info[4], info[5])
+	SetTex(button:GetNormalTexture(), file .. "-Up", left, right, top, bottom)
+	SetTex(button:GetPushedTexture(), file .. "-Down", left, right, top, bottom)
+	local highlight = button:GetHighlightTexture()
+	SetTex(highlight, VEHICLE .. "Button-Highlight", 0.130625, 0.879375, 0.130625, 0.879375)
+	highlight:SetBlendMode("ADD")
+end
+
+local function SkinVehicleBarTexture(tex, bar, info)
+	SetTex(tex, info[4], info[5], info[6], info[7], info[8])
+	tex:SetSize(info[1], info[2])
+	Place(tex, "BOTTOMLEFT", bar, "BOTTOMLEFT", info[3], -9)
+	local color = info.tooltip and TOOLTIP_DEFAULT_BACKGROUND_COLOR
+	if color then
+		tex:SetVertexColor(color.r, color.g, color.b)
+	else
+		tex:SetVertexColor(1, 1, 1)
+	end
+end
+
+local function SkinVehicleBar(bar, info, background, overlay)
+	bar:SetSize(info[1], info[2])
+	Place(bar, info[3], vehicleArt, info[3], info[4], info[5])
+	SkinVehicleBarTexture(_G[bar:GetName() .. "Background"], bar, background)
+	SkinVehicleBarTexture(_G[bar:GetName() .. "Overlay"], bar, overlay)
+end
+
+local function SetVertexColor(tex, color)
+	if color then
+		tex:SetVertexColor(color[1], color[2], color[3])
+	else
+		tex:SetVertexColor(1, 1, 1)
+	end
+end
+
+local function PlacePitchMarker(pitch)
+	local slider = VehicleMenuBarPitchSlider
+	VehicleMenuBarPitchSliderMarker:SetPoint("CENTER", slider, "BOTTOM", 0, pitch * (slider:GetHeight() - 20) + 8)
+end
+
+function M:SkinVehicle()
+	local skin, state = VehicleSkin()
+	vehicleArt:SetWidth(skin.width[state])
+	vehicleArt:SetFrameLevel(VehicleMenuBar:GetFrameLevel())
+	for _, data in pairs(VEHICLE_SKINS) do
+		for i, tex in ipairs(data.textures) do
+			tex:SetShown(data == skin and data.art[i][12] ~= state)
+		end
+	end
+
+	SkinVehicleButton(VehicleMenuBarPitchUpButton, skin.pitchUp, VEHICLE .. "Button-Pitch", 0.21875, 0.765625, 0.234375, 0.78125)
+	SkinVehicleButton(VehicleMenuBarPitchDownButton, skin.pitchDown, VEHICLE .. "Button-PitchDown", 0.21875, 0.765625, 0.234375, 0.78125)
+	SkinVehicleButton(VehicleMenuBarLeaveButton, skin.leave, VEHICLE .. "Button-Exit", 0.140625, 0.859375, 0.140625, 0.859375)
+
+	local info = skin.slider
+	local slider = VehicleMenuBarPitchSlider
+	slider:SetSize(info[1], info[2])
+	Place(slider, "BOTTOMLEFT", vehicleArt, "BOTTOMLEFT", info[3], info[4])
+	slider:SetShown(state == 2)
+	SetTex(VehicleMenuBarPitchSliderBG, info[5], 0.46875, 0.50390625, 0.31640625, 0.62109375)
+	VehicleMenuBarPitchSliderBG:SetVertexColor(0, 0.85, 0.99)
+	SetTex(VehicleMenuBarPitchSliderOverlayThing, info[5], 0.38671875, 0.46484375, 0.31640625, 0.62109375)
+	SetVertexColor(VehicleMenuBarPitchSliderOverlayThing, info.overlay)
+	local marker = VehicleMenuBarPitchSliderMarker
+	SetTex(marker, info[5], 0.46875, 0.50390625, 0.45, 0.55)
+	SetVertexColor(marker, info.marker)
+	marker:SetSize(30, 15)
+	Place(marker, "CENTER", slider, "CENTER", 0, 0)
+
+	SkinVehicleBar(VehicleMenuBarHealthBar, skin.health, skin.healthBG, skin.overlay)
+	SkinVehicleBar(VehicleMenuBarPowerBar, skin.power, skin.powerBG, skin.overlay)
+
+	self:LayoutMicroButtons()
+	self:QueueUpdate()
+end
+
+function M:SetupVehicle()
+	vehicleArt = CreateFrame("Frame", nil, VehicleMenuBar)
+	vehicleArt:SetHeight(53)
+	vehicleArt:SetPoint("BOTTOM", VehicleMenuBar, "BOTTOM", 0, 0)
+	for _, skin in pairs(VEHICLE_SKINS) do
+		skin.textures = {}
+		for i, info in ipairs(skin.art) do
+			local tex = vehicleArt:CreateTexture(nil, info[1])
+			tex:SetTexture(info[7], info[13])
+			tex:SetTexCoord(info[8], info[9], info[10], info[11])
+			tex:SetSize(info[2], info[3])
+			tex:SetPoint(info[4], vehicleArt, info[4], info[5], info[6])
+			tex:Hide()
+			skin.textures[i] = tex
+		end
+	end
+
+	for _, key in ipairs(VEHICLE_DF_ART) do
+		VehicleMenuBar[key]:Hide()
+	end
+	local leave = VehicleMenuBarLeaveButton
+	leave:SetDisabledTexture(VEHICLE .. "Button-Exit-Up")
+	local disabled = leave:GetDisabledTexture()
+	disabled:SetTexCoord(0.140625, 0.859375, 0.140625, 0.859375)
+	disabled:SetDesaturated(true)
+
+	self:SecureHook("VehicleMenuBar_SetSkin", "SkinVehicle")
+	self:SecureHook("VehicleMenuBarPitch_SetValue", PlacePitchMarker)
+	if VehicleMenuBar.currSkin then
+		self:SkinVehicle()
+	end
+end
+
+function M:UpdatePossess()
+	for i = 1, BAR_BUTTONS.PossessButton do
+		local _, _, enabled = GetPossessInfo(i)
+		_G["PossessBackground" .. i]:SetShown(enabled)
+		_G["PossessButton" .. i]:SetAlpha(enabled and 1 or 0)
+	end
 end
 
 local function HasTabard(button)
@@ -504,11 +759,43 @@ local function SkinMicroButton(button)
 	SkinMicroState(button)
 end
 
+function M:LayoutVehicleMicroButtons()
+	local skin = VehicleSkin()
+	local prev
+	for i, name in ipairs(VEHICLE_MICRO_BUTTONS) do
+		local button = _G[name]
+		button:SetSize(28, 58)
+		button:ClearAllPoints()
+		if i == 1 then
+			button:SetPoint("BOTTOMLEFT", vehicleArt, "BOTTOMRIGHT", skin.micro, 41)
+		elseif i == 6 then
+			button:SetPoint("TOPLEFT", CharacterMicroButton, "BOTTOMLEFT", 0, 20)
+		else
+			button:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", -3, 0)
+		end
+		prev = button
+	end
+end
+
 function M:LayoutMicroButtons()
-	if MicroMenu:GetParent() ~= MicroMenuContainer then
+	local parent = MicroMenu:GetParent()
+	local vehicle = parent == VehicleMenuBar
+	if not vehicle and parent ~= MicroMenuContainer then
 		return
 	end
 	MicroMenu:SetScale(1)
+	for _, button in ipairs({ TalentMicroButton, StoreMicroButton }) do
+		if vehicle and button:IsShown() then
+			hiddenMicro[button] = true
+			button:Hide()
+		elseif not vehicle and hiddenMicro[button] then
+			hiddenMicro[button] = nil
+			button:Show()
+		end
+	end
+	if vehicle then
+		return self:LayoutVehicleMicroButtons()
+	end
 	local prev
 	for _, info in ipairs(MICRO_BUTTONS) do
 		local button = _G[info[1]]
@@ -735,6 +1022,7 @@ function M:Update()
 	self:LayoutWatchBars()
 	self:UpdateBars()
 	self:LayoutMicroButtons()
+	BagsBar:SetShown(MainMenuBar:IsShown())
 	self:LayoutBags()
 end
 
@@ -751,12 +1039,14 @@ function M:OnEnable()
 	end)
 
 	self:CreateArt()
+	self:SetupVehicle()
 
 	for prefix, count in pairs(BAR_BUTTONS) do
 		for i = 1, count do
 			local button = _G[prefix .. i]
 			if button then
-				normalSize[button] = (prefix == "PetActionButton" and 54) or 66
+				vehicleButton[button] = prefix == "VehicleMenuBarActionButton" or nil
+				normalSize[button] = (prefix == "PetActionButton" and 54) or (vehicleButton[button] and 105) or 66
 				SkinActionButton(button)
 				self:SecureHook(button, "UpdateButtonArt", SkinActionButton)
 			end
@@ -783,6 +1073,10 @@ function M:OnEnable()
 	end
 	self:SecureHookScript(MainMenuBarVehicleLeaveButton, "OnShow", "QueueUpdate")
 	self:SecureHookScript(MainMenuBarVehicleLeaveButton, "OnHide", "QueueUpdate")
+	self:SecureHookScript(BagsBar, "OnShow", "QueueUpdate")
+	self:SecureHook(PetActionBarFrame, "UpdateFrameStrata", "QueueUpdate")
+	self:SecureHook("PossessBar_UpdateState", "UpdatePossess")
+	self:UpdatePossess()
 
 	self:RegisterEvent("PLAYER_ENTERING_WORLD", "QueueUpdate")
 	self:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", "QueueUpdate")
