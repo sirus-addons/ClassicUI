@@ -208,23 +208,35 @@ local function GetInsetBottomOffset(inset)
 	end
 end
 
+local panelArt = {}
+
 local function UpdatePortraitState(frame)
-	if not skinned[frame] or not frame.topLeftCorner then
+	local art = panelArt[frame]
+	if not art then
 		return
 	end
 	local shown = frame.portrait and frame.portrait:IsShown()
-	frame.portraitFrame:SetShown(shown)
-	frame.topLeftCorner:SetShown(not shown)
+	art.ring:SetShown(shown)
+	art.topLeft:SetShown(not shown)
 	if shown then
-		frame.topBorderBar:SetPoint("TOPLEFT", frame.portraitFrame, "TOPRIGHT", 0, -10)
-		frame.leftBorderBar:SetPoint("TOPLEFT", frame.portraitFrame, "BOTTOMLEFT", 8, 0)
+		art.top:SetPoint("TOPLEFT", art.ring, "TOPRIGHT", 0, -10)
+		art.left:SetPoint("TOPLEFT", art.ring, "BOTTOMLEFT", 8, 0)
 	else
-		frame.topBorderBar:SetPoint("TOPLEFT", frame.topLeftCorner, "TOPRIGHT", 0, 0)
-		frame.leftBorderBar:SetPoint("TOPLEFT", frame.topLeftCorner, "BOTTOMLEFT", 0, 0)
+		art.top:SetPoint("TOPLEFT", art.topLeft, "TOPRIGHT", 0, 0)
+		art.left:SetPoint("TOPLEFT", art.topLeft, "BOTTOMLEFT", 0, 0)
 	end
-	frame.TopTileStreaks:ClearAllPoints()
-	frame.TopTileStreaks:SetPoint("TOPLEFT", shown and 50 or 0, -21)
-	frame.TopTileStreaks:SetPoint("TOPRIGHT", -2, -21)
+	art.streaks:ClearAllPoints()
+	art.streaks:SetPoint("TOPLEFT", shown and 50 or 0, -21)
+	art.streaks:SetPoint("TOPRIGHT", -2, -21)
+end
+
+local function SetButtonBarShown(frame, shown)
+	local art = panelArt[frame]
+	if art and art.btnLeft then
+		art.btnLeft:SetShown(shown)
+		art.btnRight:SetShown(shown)
+		art.btnBottom:SetShown(shown)
+	end
 end
 
 local function SkinPanel(frame, hasButtonBar)
@@ -254,20 +266,15 @@ local function SkinPanel(frame, hasButtonBar)
 		frame.TopTileStreaks:SetAlpha(0)
 	end
 
-	frame.portraitFrame = ring
-	frame.topLeftCorner = topLeft
-	frame.topBorderBar = top
-	frame.leftBorderBar = left
-	frame.TopTileStreaks = streaks
+	local art = { ring = ring, topLeft = topLeft, top = top, left = left, streaks = streaks }
+	panelArt[frame] = art
 
 	if hasButtonBar then
 		local btnLeft = NewTexture(frame, "OVERLAY", "UI-Frame-BtnCornerLeft", "BOTTOMLEFT", -2, -1)
 		local btnRight = NewTexture(frame, "OVERLAY", "UI-Frame-BtnCornerRight", "BOTTOMRIGHT", 0, -1)
 		local btnBottom = NewTexture(frame, "OVERLAY", "_UI-Frame-BtnBotTile", "BOTTOMLEFT", btnLeft, "BOTTOMRIGHT", 0, 3)
 		btnBottom:SetPoint("BOTTOMRIGHT", btnRight, "BOTTOMLEFT")
-		frame.BtnCornerLeft = btnLeft
-		frame.BtnCornerRight = btnRight
-		frame.ButtonBottomBorder = btnBottom
+		art.btnLeft, art.btnRight, art.btnBottom = btnLeft, btnRight, btnBottom
 		local offset = frame.Inset and GetInsetBottomOffset(frame.Inset)
 		if offset and abs(offset - PANEL_INSET_BOTTOM_OFFSET) < 0.5 then
 			btnLeft:Hide()
@@ -380,6 +387,12 @@ local function TabResized(tab, padding, absoluteSize)
 	end
 end
 
+local function PlaceBookTabText(tab)
+	if bookTabs[tab] then
+		tab.Text:SetPoint("CENTER", tab, "CENTER", 0, 3)
+	end
+end
+
 local function SkinBookTabs()
 	local previous
 	for _, tab in ipairs(GetTabs(SpellBookFrame)) do
@@ -394,8 +407,7 @@ local function SkinBookTabs()
 		tab:SetHighlightTexture("Interface\\SpellBook\\UI-SpellbookPanel-Tab-Highlight", "ADD")
 		tab:SetHitRectInsets(15, 14, 13, 15)
 		tab:SetSize(BOOK_TAB_WIDTH, 64)
-		tab.selectedTextY = 3
-		tab.deselectedTextY = 3
+		PlaceBookTabText(tab)
 		tab:ClearAllPoints()
 		if previous then
 			tab:SetPoint("LEFT", previous, "RIGHT", -20, 0)
@@ -750,11 +762,18 @@ end
 
 local bagSkinned = {}
 
+local function HideEmptyIcons(frame)
+	for _, button in frame:EnumerateValidItems() do
+		if not button:HasItem() then
+			button.icon:Hide()
+		end
+	end
+end
+
 local function SkinBag(frame)
 	if bagSkinned[frame] then
 		return
 	end
-	bagSkinned[frame] = true
 	local name = frame:GetName()
 
 	frame.NineSlice:SetAlpha(0)
@@ -779,7 +798,8 @@ local function SkinBag(frame)
 	local bottom = frame:CreateTexture(name .. "BackgroundBottom", "ARTWORK")
 	bottom:SetSize(256, 10)
 	bottom:SetPoint("TOP", middle1, "BOTTOM")
-	frame.ClassicUI = { portrait = portrait, top = top, bottom = bottom, middle = { middle1, middle2 } }
+	bagSkinned[frame] = { portrait = portrait, top = top, bottom = bottom, middle = { middle1, middle2 } }
+	M:SecureHook(frame, "UpdateItems", HideEmptyIcons)
 
 	frame.PortraitButton:SetSize(40, 40)
 	frame.PortraitButton:ClearAllPoints()
@@ -831,7 +851,7 @@ local function LayoutBag(frame)
 	SkinBag(frame)
 	local id, size = frame:GetID(), frame:GetBagSize()
 	local name = frame:GetName()
-	local art = frame.ClassicUI
+	local art = bagSkinned[frame]
 	local top, bottom = art.top, art.bottom
 	local slot1 = _G[name .. "Background1Slot"]
 	local rows = ceil(size / BAG_COLUMNS)
@@ -935,12 +955,9 @@ local function LayoutBag(frame)
 		SetBagPortraitTexture(art.portrait, id)
 	end
 
+	HideEmptyIcons(frame)
 	local previous
 	for i, button in frame:EnumerateValidItems() do
-		button.emptyBackgroundAtlas = nil
-		if not button:HasItem() then
-			button.icon:Hide()
-		end
 		button:ClearAllPoints()
 		if size == 1 then
 			button:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 5)
@@ -989,8 +1006,9 @@ function M:UpdateBags()
 	end
 
 	local bags = {}
-	for _, frame in ipairs(ContainerFrameSettingsManager:GetBagsShown()) do
-		if frame ~= ContainerItemExpirationFrame then
+	for i = 1, NUM_CONTAINER_FRAMES do
+		local frame = _G["ContainerFrame" .. i]
+		if frame and frame:IsShown() then
 			LayoutBag(frame)
 			bags[#bags + 1] = frame
 		end
@@ -1058,9 +1076,6 @@ function M:UpdateBags()
 end
 
 function M:EnableBags()
-	if UsingCombinedBags() then
-		ContainerFrameSettingsManager:OnCombinedBagSettingChanged(false, false)
-	end
 	self:SecureHook("UpdateContainerFrameAnchors", "UpdateBags")
 	self:SecureHook(ContainerFrame1, "UpdateSearchBox", UpdateBackpackSearch)
 	self:UpdateBags()
@@ -1109,8 +1124,14 @@ function M:EnablePanels()
 	CharacterFrameTab1:ClearAllPoints()
 	CharacterFrameTab1:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMLEFT", 0, -30)
 	self:SecureHook("PetPaperDollFrame_UpdateIsAvailable", function() AnchorTabs(CharacterFrame) end)
-	self:SecureHook("ButtonFrameTemplateMinimizable_HidePortrait", UpdatePortraitState)
-	self:SecureHook("ButtonFrameTemplateMinimizable_ShowPortrait", UpdatePortraitState)
+	for _, name in ipairs({ "ButtonFrameTemplate_HidePortrait", "ButtonFrameTemplate_ShowPortrait", "ButtonFrameTemplateMinimizable_HidePortrait", "ButtonFrameTemplateMinimizable_ShowPortrait" }) do
+		self:SecureHook(name, UpdatePortraitState)
+	end
+	self:SecureHook("ButtonFrameTemplate_HideButtonBar", function(frame) SetButtonBarShown(frame, false) end)
+	self:SecureHook("ButtonFrameTemplate_ShowButtonBar", function(frame) SetButtonBarShown(frame, true) end)
+	for _, name in ipairs({ "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab", "PanelTemplates_SetDisabledTabState" }) do
+		self:SecureHook(name, PlaceBookTabText)
+	end
 
 	local inset = CharacterFrame.Inset
 	if inset and inset.Bg then

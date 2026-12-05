@@ -377,7 +377,8 @@ function M:CreateArt()
 	MainMenuBar.BorderArt:SetParent(hider)
 
 	local maxBar = CreateFrame("Frame", "MainMenuBarMaxLevelBar", MainMenuBar)
-	maxBar.ignoreInLayout = true
+	-- An attribute, not a field: the bar layout reads it and a field written here would taint it.
+	maxBar:SetAttribute("ignoreInLayout", true)
 	maxBar:SetSize(1024, 7)
 	maxBar:SetPoint("TOP", MainMenuBar, "TOP", 0, -11)
 	maxBar:Hide()
@@ -689,16 +690,18 @@ local function HasTabard(button)
 	return button == GuildMicroButton and button.textureName == "GuildCommunities-GuildColor"
 end
 
+local guildBanner
+
 local function UpdateGuildTabard(button)
 	local tabard = button.Tabard
 	local _, _, _, _, background = GetGuildEmblemInfo()
 	local color = background and SHARED_TABARD_BACKGROUND_COLOR[background]
 	if color then
-		tabard.Background:SetVertexColor(RGB255To1(unpack(color)))
+		guildBanner:SetVertexColor(RGB255To1(unpack(color)))
 	end
 	local pushed = button:GetButtonState() == "PUSHED"
 	local x, y = pushed and -1 or 0, pushed and -2 or 0
-	Place(tabard.Background, "CENTER", button, "CENTER", x, y)
+	Place(guildBanner, "CENTER", button, "CENTER", x, y)
 	Place(tabard.Emblem, "CENTER", button, "CENTER", x, y - 9)
 	tabard.Emblem:SetSize(16, 16)
 	tabard:SetAlpha(pushed and 0.7 or 1)
@@ -817,7 +820,7 @@ end
 
 function M:SetupMicroButtons()
 	local tabard = GuildMicroButton.Tabard
-	tabard.Background = NewTexture(tabard, nil, "ARTWORK", BUTTONS .. "UI-MicroButton-Guild-Banner", 30, 60)
+	guildBanner = NewTexture(tabard, nil, "ARTWORK", BUTTONS .. "UI-MicroButton-Guild-Banner", 30, 60)
 	tabard.Emblem:SetDrawLayer("OVERLAY")
 	for _, info in ipairs(MICRO_BUTTONS) do
 		local button = _G[info[1]]

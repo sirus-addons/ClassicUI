@@ -112,9 +112,10 @@ function M:SetupZoom()
 	end)
 end
 
-local function WorldMapButtonTooltip(self)
-	self.tooltipText = MicroButtonTooltipText(WORLDMAP_BUTTON, "TOGGLEWORLDMAP")
-	self.newbieText = NEWBIE_TOOLTIP_WORLDMAP
+local worldMapTooltip
+
+local function WorldMapButtonTooltip()
+	worldMapTooltip = MicroButtonTooltipText(WORLDMAP_BUTTON, "TOGGLEWORLDMAP")
 end
 
 function M:SetupWorldMapButton()
@@ -126,14 +127,19 @@ function M:SetupWorldMapButton()
 	NewTexture(button, "MiniMapWorldBorder", "OVERLAY", TRACKING_BORDER, 52, 52)
 	SetHighlight(button)
 
-	WorldMapButtonTooltip(button)
+	WorldMapButtonTooltip()
 	button:RegisterEvent("UPDATE_BINDINGS")
 	button:SetScript("OnEvent", WorldMapButtonTooltip)
 	button:SetScript("OnEnter", function(self)
-		GameTooltip_AddNewbieTip(self, self.tooltipText, 1.0, 1.0, 1.0, self.newbieText)
+		GameTooltip_AddNewbieTip(self, worldMapTooltip, 1.0, 1.0, 1.0, NEWBIE_TOOLTIP_WORLDMAP)
 	end)
 	button:SetScript("OnLeave", GameTooltip_Hide)
 	button:SetScript("OnClick", function()
+		-- The map window is protected: an addon cannot toggle it in combat.
+		if InCombatLockdown() then
+			UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
+			return
+		end
 		ToggleFrame(WorldMapFrame)
 	end)
 	button:SetScript("OnMouseDown", MinimapButton_OnMouseDown)
@@ -269,17 +275,18 @@ function M:UpdateInstanceDifficulty()
 	end
 end
 
+local eyeTexture, eyeAnimating
+
 local function EyeOnUpdate(eye, elapsed)
-	local tex = eye.classicTexture
 	if eye:IsStaticMode() then
-		if eye.classicAnimating then
-			eye.classicAnimating = nil
-			tex.frame = 1
-			tex:SetTexCoord(0, 0.125, 0, 0.25)
+		if eyeAnimating then
+			eyeAnimating = nil
+			eyeTexture.frame = 1
+			eyeTexture:SetTexCoord(0, 0.125, 0, 0.25)
 		end
 	else
-		eye.classicAnimating = true
-		AnimateTexCoords(tex, 512, 256, 64, 64, 29, elapsed)
+		eyeAnimating = true
+		AnimateTexCoords(eyeTexture, 512, 256, 64, 64, 29, elapsed)
 	end
 end
 
@@ -294,7 +301,7 @@ function M:SetupQueueStatus()
 	local button = QueueStatusMinimapButton
 	button:SetParent(MinimapBackdrop)
 	button:SetSize(33, 33)
-	button.Border = NewTexture(button, "QueueStatusMinimapButtonBorder", "OVERLAY", TRACKING_BORDER, 52, 52, 1, -1)
+	NewTexture(button, "QueueStatusMinimapButtonBorder", "OVERLAY", TRACKING_BORDER, 52, 52, 1, -1)
 	button.Highlight:SetAtlas("groupfinder-eye-highlight", true)
 
 	local eye = button.Eye
@@ -307,8 +314,8 @@ function M:SetupQueueStatus()
 	local tex = eye:CreateTexture(nil, "ARTWORK")
 	tex:SetAllPoints()
 	SetTex(tex, "Interface\\LFGFrame\\LFG-Eye", 0, 0.125, 0, 0.25)
-	eye.classicTexture = tex
-	eye:SetScript("OnUpdate", EyeOnUpdate)
+	eyeTexture = tex
+	eye:HookScript("OnUpdate", EyeOnUpdate)
 
 	self:SecureHook(button, "UpdatePosition", "PlaceQueueStatus")
 	self:SecureHook(QueueStatusFrame, "UpdatePosition", "PlaceQueueStatus")
