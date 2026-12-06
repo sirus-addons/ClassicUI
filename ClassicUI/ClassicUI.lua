@@ -1,11 +1,3 @@
--- ------------------------------------------------------------ --
--- Addon: ClassicUI                                             --
---                                                              --
--- Author: Millán - C'Thun                                      --
---                                                              --
--- License: GNU GENERAL PUBLIC LICENSE, Version 3, 29 June 2007 --
--- ------------------------------------------------------------ --
-
 ClassicUI = LibStub("AceAddon-3.0"):NewAddon("ClassicUI", "AceConsole-3.0", "AceEvent-3.0")
 
 local AceConfig = LibStub("AceConfig-3.0")

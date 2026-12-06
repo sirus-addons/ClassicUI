@@ -1,6 +1,6 @@
 ## Interface: 30300
 ## Title: ClassicUI
-## Author: millanzarreta
+## Author: Sirus
 ## Version: 1.1.6
 ## Notes: Restores the classic pre-Dragonflight interface
 ## Notes-ruRU: Возвращает классический интерфейс, как до Dragonflight
