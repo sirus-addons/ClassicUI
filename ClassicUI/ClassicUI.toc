@@ -2,8 +2,8 @@
 ## Title: ClassicUI
 ## Author: Sirus
 ## Version: 1.1.6
-## Notes: Restores the classic pre-Dragonflight interface
-## Notes-ruRU: Возвращает классический интерфейс, как до Dragonflight
+## Notes: |@Version: 1@|Restores the classic pre-Dragonflight interface
+## Notes-ruRU: |@Version: 1@|Возвращает классический интерфейс, как до Dragonflight
 ## X-Category: Action Bars
 ## X-License: GNU General Public License version 3 (GPLv3)
 ## SavedVariables: ClassicUI_DB
