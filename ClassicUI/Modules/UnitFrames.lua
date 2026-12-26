@@ -31,6 +31,66 @@ local nameBackgrounds = {}
 local skinnedTargets = {}
 local skinnedBosses = {}
 
+-- Current client unit frames use nested parentKeys instead of the old global frames.
+local PlayerContainer = PlayerFrame and PlayerFrame.PlayerFrameContainer
+local PlayerContent = PlayerFrame and PlayerFrame.PlayerFrameContent
+local PlayerMain = PlayerContent and PlayerContent.PlayerFrameContentMain
+local PlayerContext = PlayerContent and PlayerContent.PlayerFrameContentContextual
+local PlayerHealthBars = PlayerMain and PlayerMain.HealthBarsContainer
+local PlayerManaArea = PlayerMain and PlayerMain.ManaBarArea
+local PlayerManaBarObj = PlayerManaArea and PlayerManaArea.ManaBar
+
+local PlayerFrameTexture = _G.PlayerFrameTexture or (PlayerContainer and PlayerContainer.FrameTexture)
+local PlayerFrameFlash = _G.PlayerFrameFlash or (PlayerContainer and PlayerContainer.FrameFlash)
+local PlayerFrameBackground = _G.PlayerFrameBackground or (PlayerContainer and PlayerContainer.Background)
+local PlayerFrameAlternatePowerFrameTexture = _G.PlayerFrameAlternatePowerFrameTexture or (PlayerContainer and PlayerContainer.AlternatePowerFrameTexture)
+local PlayerFrameVehicleTexture = _G.PlayerFrameVehicleTexture or (PlayerContainer and PlayerContainer.VehicleFrameTexture)
+local PlayerPortrait = _G.PlayerPortrait or (PlayerContainer and PlayerContainer.PlayerPortrait)
+local PlayerPortraitBackground = _G.PlayerPortraitBackground or (PlayerContainer and PlayerContainer.PortraitBackground)
+local PlayerFrameBossPortraitFrameTexture = _G.PlayerFrameBossPortraitFrameTexture or (PlayerContainer and PlayerContainer.BossPortraitFrameTexture)
+local PlayerStatusTexture = _G.PlayerStatusTexture or (PlayerMain and PlayerMain.StatusTexture)
+local PlayerHitIndicator = _G.PlayerHitIndicator or (PlayerMain and PlayerMain.HitIndicator)
+local PlayerFrameHealthBar = _G.PlayerFrameHealthBar or (PlayerHealthBars and PlayerHealthBars.HealthBar)
+local PlayerFrameHealthBarText = _G.PlayerFrameHealthBarText or (PlayerHealthBars and PlayerHealthBars.HealthBarText)
+local PlayerFrameHealthBarTextLeft = _G.PlayerFrameHealthBarTextLeft or (PlayerHealthBars and PlayerHealthBars.LeftText)
+local PlayerFrameHealthBarTextRight = _G.PlayerFrameHealthBarTextRight or (PlayerHealthBars and PlayerHealthBars.RightText)
+local PlayerFrameManaBar = _G.PlayerFrameManaBar or PlayerManaBarObj
+local PlayerFrameManaBarText = _G.PlayerFrameManaBarText or (PlayerManaBarObj and PlayerManaBarObj.ManaBarText)
+local PlayerFrameManaBarTextLeft = _G.PlayerFrameManaBarTextLeft or (PlayerManaBarObj and PlayerManaBarObj.LeftText)
+local PlayerFrameManaBarTextRight = _G.PlayerFrameManaBarTextRight or (PlayerManaBarObj and PlayerManaBarObj.RightText)
+local PlayerLeaderIcon = _G.PlayerLeaderIcon or (PlayerContext and PlayerContext.LeaderIcon)
+local PlayerGuideIcon = _G.PlayerGuideIcon or (PlayerContext and PlayerContext.GuideIcon)
+local PlayerMasterIcon = _G.PlayerMasterIcon or (PlayerContext and PlayerContext.MasterIcon)
+local PlayerFrameRoleIcon = _G.PlayerFrameRoleIcon or (PlayerContext and PlayerContext.RoleIcon)
+local PlayerPVPIcon = _G.PlayerPVPIcon or (PlayerContext and PlayerContext.PVPIcon)
+local PlayerRenegadeIcon = _G.PlayerRenegadeIcon or (PlayerContext and PlayerContext.RenegadeIcon)
+local PlayerRaidTargetIcon = _G.PlayerRaidTargetIcon or (PlayerContext and PlayerContext.RaidTargetIcon)
+local PlayerPortraitCornerIcon = _G.PlayerPortraitCornerIcon or (PlayerContext and PlayerContext.PlayerPortraitCornerIcon)
+local PlayerAttackIcon = _G.PlayerAttackIcon or (PlayerContext and PlayerContext.AttackIcon)
+local PlayerRestLoop = PlayerContext and PlayerContext.PlayerRestLoop
+local PlayerRestIcon
+
+local function GetTargetParts(frame)
+	local container = frame.TargetFrameContainer or frame.TextureFrame
+	local content = frame.TargetFrameContent
+	local main = content and content.TargetFrameContentMain
+	local contextual = content and content.TargetFrameContentContextual
+	local healthBars = main and main.HealthBarsContainer
+	local healthBar = (healthBars and healthBars.HealthBar) or frame.HealthBar
+	local manaBar = (main and main.ManaBar) or frame.ManaBar
+	return container or frame, main, contextual, healthBar, healthBars, manaBar
+end
+
+local function BarText(bar)
+	return bar and (bar.TextString or bar.Text or bar.CenterText)
+end
+
+local function Unmask(texture, mask)
+	if texture and mask and texture.RemoveMaskTexture then
+		pcall(texture.RemoveMaskTexture, texture, mask)
+	end
+end
+
 local function Point(region, point, relativeTo, relativePoint, x, y)
 	x, y = x or 0, y or 0
 	if region:GetNumPoints() == 1 then
@@ -76,17 +136,30 @@ local function IsDefault(frame)
 end
 
 local function VipOffset()
-	return VIP_OFFSET[C_Unit.GetVipCategory("player") or 0] or 0
+	local info = C_Unit and C_Unit.GetVipCategoryInfo
+	if not info then
+		return 0
+	end
+	local ok, category = pcall(info, "player")
+	return VIP_OFFSET[(ok and category) or 0] or 0
 end
 
 local function ClassicBar(bar)
 	local texture = barTextures[bar]
 	if not texture then
 		local native = bar:GetStatusBarTexture()
+		if not native then
+			bar:SetStatusBarTexture(STATUSBAR)
+			native = bar:GetStatusBarTexture()
+		end
 		texture = bar:CreateTexture(nil, "ARTWORK")
 		texture:SetTexture(STATUSBAR)
-		texture:SetPoint("TOPLEFT", native, "TOPLEFT")
-		texture:SetPoint("BOTTOMRIGHT", native, "BOTTOMRIGHT")
+		if native then
+			texture:SetPoint("TOPLEFT", native, "TOPLEFT")
+			texture:SetPoint("BOTTOMRIGHT", native, "BOTTOMRIGHT")
+		else
+			texture:SetAllPoints(bar)
+		end
 		barTextures[bar] = texture
 		nativeTextures[bar] = native
 	end
@@ -143,6 +216,9 @@ local function ManaColor(bar)
 end
 
 local function SkinBars(health, mana)
+	if not health then
+		return
+	end
 	ClassicBar(health)
 	HealthColor(health)
 	if mana then
@@ -181,13 +257,18 @@ local function UpdateBorder(frame)
 	if (frame ~= PlayerFrame and not skinnedTargets[frame]) or not frame.unit or not UnitExists(frame.unit) then
 		return
 	end
-	local info = C_Unit.GetClassification(frame.unit)
-	if not info then
+	local classification, file, color, vipCategory = C_Unit.GetClassification(frame.unit)
+	if not classification then
 		return
 	end
-	local file = info.unitFrameTexture or "UI-TargetingFrame"
+	file = file or "UI-TargetingFrame"
+	color = color or HIGHLIGHT_FONT_COLOR
+	vipCategory = vipCategory or 0
 	local custom = CUSTOM_TEXTURES[file:upper()]
 	local texture = frame.borderTexture
+	if not texture then
+		return
+	end
 	texture:SetTexture(TF..file)
 	texture:SetDesaturated(false)
 	if frame == PlayerFrame then
@@ -198,19 +279,21 @@ local function UpdateBorder(frame)
 		Point(texture, "TOPLEFT", frame, "TOPLEFT")
 		texture:SetSize(custom and 248 or 232, 100)
 		texture:SetTexCoord(custom and 0.02734375 or 0.09375, 1, 0, 0.78125)
-		local flash = frame.TextureFrame.Flash
-		if info.classification ~= "normal" then
-			flash:SetSize(242, 112)
-			Point(flash, "TOPLEFT", frame, "TOPLEFT", -22, 9)
-			flash:SetTexCoord(0, 0.9453125, 0.181640625, 0.400390625)
-		else
-			flash:SetSize(242, 93)
-			Point(flash, "TOPLEFT", frame, "TOPLEFT", -24, 0)
-			flash:SetTexCoord(0, 0.9453125, 0, 0.181640625)
+		local container = GetTargetParts(frame)
+		local flash = container and container.Flash
+		if flash then
+			if classification ~= "normal" then
+				flash:SetSize(242, 112)
+				Point(flash, "TOPLEFT", frame, "TOPLEFT", -22, 9)
+				flash:SetTexCoord(0, 0.9453125, 0.181640625, 0.400390625)
+			else
+				flash:SetSize(242, 93)
+				Point(flash, "TOPLEFT", frame, "TOPLEFT", -24, 0)
+				flash:SetTexCoord(0, 0.9453125, 0, 0.181640625)
+			end
 		end
 	end
-	local color = info.color or HIGHLIGHT_FONT_COLOR
-	if info.vipCategory == 3 then
+	if vipCategory == 3 then
 		texture:SetVertexColor(1, 1, 1)
 	else
 		texture:SetVertexColor(color.r, color.g, color.b)
@@ -241,32 +324,52 @@ end
 
 local function PlayerArt(_, vehicleType)
 	local vehicle = PlayerFrame.state == "vehicle"
-	PlayerFrameTexture:SetShown(not vehicle)
-	PlayerFrameAlternatePowerFrameTexture:Hide()
-	Art(PlayerFrameFlash, TF.."UI-TargetingFrame-Flash", 242, 93, 0.9453125, 0, 0, 0.181640625)
-	Point(PlayerFrameFlash, "TOPLEFT", PlayerFrame, "TOPLEFT", 13, 0)
-	Art(PlayerStatusTexture, CF.."UI-Player-Status", 190, 66, 0, 0.74609375, 0, 0.53125)
-	PlayerStatusTexture:SetBlendMode("ADD")
-	Point(PlayerStatusTexture, "TOPLEFT", PlayerFrame, "TOPLEFT", 35, -8)
-	PlayerFrameBackground:SetSize(vehicle and 114 or 119, 41)
+	if PlayerFrameTexture then
+		PlayerFrameTexture:SetShown(not vehicle)
+	end
+	if PlayerFrameAlternatePowerFrameTexture then
+		PlayerFrameAlternatePowerFrameTexture:Hide()
+	end
+	if PlayerFrameFlash then
+		Art(PlayerFrameFlash, TF.."UI-TargetingFrame-Flash", 242, 93, 0.9453125, 0, 0, 0.181640625)
+		Point(PlayerFrameFlash, "TOPLEFT", PlayerFrame, "TOPLEFT", 13, 0)
+	end
+	if PlayerStatusTexture then
+		Art(PlayerStatusTexture, CF.."UI-Player-Status", 190, 66, 0, 0.74609375, 0, 0.53125)
+		PlayerStatusTexture:SetBlendMode("ADD")
+		Point(PlayerStatusTexture, "TOPLEFT", PlayerFrame, "TOPLEFT", 35, -8)
+	end
+	if PlayerFrameBackground then
+		PlayerFrameBackground:SetSize(vehicle and 114 or 119, 41)
+	end
 	local barX, barWidth = 106, 119
 	if vehicle then
 		local natural = (vehicleType or UnitVehicleSkin("player")) == "Natural"
-		Art(PlayerFrameVehicleTexture, VF..(natural and "UI-Vehicle-Frame-Organic" or "UI-Vehicle-Frame"), 240, 120)
-		Point(PlayerFrameVehicleTexture, "CENTER", PlayerFrame, "CENTER", 20, 0)
+		if PlayerFrameVehicleTexture then
+			Art(PlayerFrameVehicleTexture, VF..(natural and "UI-Vehicle-Frame-Organic" or "UI-Vehicle-Frame"), 240, 120)
+			Point(PlayerFrameVehicleTexture, "CENTER", PlayerFrame, "CENTER", 20, 0)
+		end
 		barX, barWidth = natural and 116 or 119, natural and 103 or 100
 	end
-	Point(PlayerFrameHealthBar, "TOPLEFT", PlayerFrame, "TOPLEFT", barX, -41)
-	PlayerFrameHealthBar:SetSize(barWidth, 12)
-	Point(PlayerFrameManaBar, "TOPLEFT", PlayerFrame, "TOPLEFT", barX, -52)
-	PlayerFrameManaBar:SetSize(barWidth, 12)
+	if PlayerFrameHealthBar then
+		Point(PlayerFrameHealthBar, "TOPLEFT", PlayerFrame, "TOPLEFT", barX, -41)
+		PlayerFrameHealthBar:SetSize(barWidth, 12)
+	end
+	if PlayerFrameManaBar then
+		Point(PlayerFrameManaBar, "TOPLEFT", PlayerFrame, "TOPLEFT", barX, -52)
+		PlayerFrameManaBar:SetSize(barWidth, 12)
+	end
 	Point(PlayerName, "CENTER", PlayerFrame, "CENTER", 50, vehicle and 23 or 19)
 	PlayerLevelText:SetShown(not vehicle)
+	UpdateBorder(PlayerFrame)
 	Protected(PlacePlayer)
 end
 
 local function PlayerRole()
 	PlayerLevelText:SetShown(PlayerFrame.state ~= "vehicle")
+	if not PlayerFrameRoleIcon then
+		return
+	end
 	local isTank, isHealer, isDamage = UnitGroupRolesAssigned("player")
 	local role = isTank and "TANK" or isHealer and "HEALER" or isDamage and "DAMAGER"
 	if role then
@@ -275,6 +378,9 @@ local function PlayerRole()
 end
 
 local function PlayerPvP()
+	if not PlayerPVPIcon or not RatedBattlegroundRankFrame then
+		return
+	end
 	local ranked = RatedBattlegroundRankFrame:IsShown()
 	if ranked then
 		Point(PlayerPVPIcon, "CENTER", PlayerFrame, "TOPRIGHT", 4, -28)
@@ -282,8 +388,10 @@ local function PlayerPvP()
 		Point(PlayerPVPIcon, "CENTER", RatedBattlegroundRankFrame, "CENTER", 10, -10)
 	end
 	PlayerPVPIcon:SetSize(56, 56)
-	PlayerRenegadeIcon:SetSize(26, 34)
-	Point(PlayerRenegadeIcon, "CENTER", PlayerPVPIcon, "CENTER", -9, 10)
+	if PlayerRenegadeIcon then
+		PlayerRenegadeIcon:SetSize(26, 34)
+		Point(PlayerRenegadeIcon, "CENTER", PlayerPVPIcon, "CENTER", -9, 10)
+	end
 	local faction = UnitFactionGroup("player")
 	if UnitIsPVPFreeForAll("player") then
 		Art(PlayerPVPIcon, TF.."UI-PVP-FFA", 56, 56)
@@ -302,20 +410,31 @@ local function PlayerStatus()
 	restGlow:SetShown(resting)
 	attackGlow:SetShown(combat)
 	attackBackground:SetShown(combat)
-	if PlayerRestIcon.Anim:IsPlaying() then
-		PlayerRestIcon.Anim:Stop()
+	if PlayerRestLoop then
+		PlayerRestLoop:Hide()
 	end
-	PlayerRestIcon:SetTexCoord(0, 0.5, 0, 0.421875)
+	if PlayerRestIcon then
+		PlayerRestIcon:SetTexCoord(0, 0.5, 0, 0.421875)
+	end
 	Hide(PlayerPortraitCornerIcon)
 end
 
 local function SkinPlayer()
-	PlayerFrameFlash:SetParent(PlayerFrame)
-	PlayerFrameFlash:SetDrawLayer("BACKGROUND")
-	Point(PlayerFrameBackground, "TOPLEFT", PlayerFrame, "TOPLEFT", 106, -22)
-	PlayerPortrait:SetSize(64, 64)
-	Point(PlayerPortrait, "TOPLEFT", PlayerFrame, "TOPLEFT", 42, -12)
-	PlayerFrameTexture:SetDrawLayer("BORDER")
+	Unmask(PlayerPortrait, PlayerContainer and PlayerContainer.PlayerPortraitMask)
+	if PlayerFrameFlash then
+		PlayerFrameFlash:SetParent(PlayerFrame)
+		PlayerFrameFlash:SetDrawLayer("BACKGROUND")
+	end
+	if PlayerFrameBackground then
+		Point(PlayerFrameBackground, "TOPLEFT", PlayerFrame, "TOPLEFT", 106, -22)
+	end
+	if PlayerPortrait then
+		PlayerPortrait:SetSize(64, 64)
+		Point(PlayerPortrait, "TOPLEFT", PlayerFrame, "TOPLEFT", 42, -12)
+	end
+	if PlayerFrameTexture then
+		PlayerFrameTexture:SetDrawLayer("BORDER")
+	end
 	PlayerName:SetSize(100, 12)
 	PlayerName:SetJustifyH("CENTER")
 	Point(PlayerLevelText, "CENTER", PlayerFrame, "CENTER", -63, -16)
@@ -325,25 +444,52 @@ local function SkinPlayer()
 	Point(PlayerFrameManaBarText, "CENTER", PlayerFrame, "CENTER", 50, -8)
 	Point(PlayerFrameManaBarTextLeft, "LEFT", PlayerFrame, "LEFT", 110, -8)
 	Point(PlayerFrameManaBarTextRight, "RIGHT", PlayerFrame, "RIGHT", -8, -8)
+	PlayerRestIcon = _G.PlayerRestIcon
+	if not PlayerRestIcon then
+		PlayerRestIcon = PlayerFrame:CreateTexture(nil, "OVERLAY")
+	end
 	Art(PlayerRestIcon, CF.."UI-StateIcon", 31, 33, 0, 0.5, 0, 0.421875)
 	Point(PlayerRestIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 37, -49)
-	Art(PlayerAttackIcon, CF.."UI-StateIcon", 32, 32, 0.5, 1, 0, 0.5)
-	Point(PlayerAttackIcon, "TOPLEFT", PlayerRestIcon, "TOPLEFT", 1, 1)
-	Art(PlayerLeaderIcon, GF.."UI-Group-LeaderIcon", 16, 16)
-	Point(PlayerLeaderIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 40, -12)
-	Art(PlayerGuideIcon, ROLES, 19, 19, 0, 0.296875, 0.015625, 0.3125)
-	Point(PlayerGuideIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 40, -12)
-	Art(PlayerMasterIcon, GF.."UI-Group-MasterLooter", 16, 16)
-	Point(PlayerMasterIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 34, -26)
-	PlayerFrameRoleIcon:SetSize(19, 19)
-	Point(PlayerFrameRoleIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 96, -56)
-	Point(PlayerHitIndicator, "CENTER", PlayerFrame, "TOPLEFT", 73, -42)
-	Point(PlayerPVPTimerText, "CENTER", PlayerFrame, "TOPLEFT", 38, -100)
-	RatedBattlegroundRankFrame:SetSize(28, 28)
-	Point(RatedBattlegroundRankFrame, "TOPLEFT", PlayerFrame, "TOPLEFT", 92, -2)
-	RatedBattlegroundRankFrame.Background:SetSize(42, 42)
-	RatedBattlegroundRankFrame.Icons:SetSize(20, 20)
-	Point(RatedBattlegroundRankFrame.Icons, "CENTER", RatedBattlegroundRankFrame.Background, "CENTER", -0.5, 0)
+	if PlayerRestLoop then
+		PlayerRestLoop:Hide()
+	end
+	if PlayerAttackIcon then
+		Art(PlayerAttackIcon, CF.."UI-StateIcon", 32, 32, 0.5, 1, 0, 0.5)
+		Point(PlayerAttackIcon, "TOPLEFT", PlayerRestIcon, "TOPLEFT", 1, 1)
+	end
+	if PlayerLeaderIcon then
+		Art(PlayerLeaderIcon, GF.."UI-Group-LeaderIcon", 16, 16)
+		Point(PlayerLeaderIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 40, -12)
+	end
+	if PlayerGuideIcon then
+		Art(PlayerGuideIcon, ROLES, 19, 19, 0, 0.296875, 0.015625, 0.3125)
+		Point(PlayerGuideIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 40, -12)
+	end
+	if PlayerMasterIcon then
+		Art(PlayerMasterIcon, GF.."UI-Group-MasterLooter", 16, 16)
+		Point(PlayerMasterIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 34, -26)
+	end
+	if PlayerFrameRoleIcon then
+		PlayerFrameRoleIcon:SetSize(19, 19)
+		Point(PlayerFrameRoleIcon, "TOPLEFT", PlayerFrame, "TOPLEFT", 96, -56)
+	end
+	if PlayerHitIndicator then
+		Point(PlayerHitIndicator, "CENTER", PlayerFrame, "TOPLEFT", 73, -42)
+	end
+	if PlayerPVPTimerText then
+		Point(PlayerPVPTimerText, "CENTER", PlayerFrame, "TOPLEFT", 38, -100)
+	end
+	if RatedBattlegroundRankFrame then
+		RatedBattlegroundRankFrame:SetSize(28, 28)
+		Point(RatedBattlegroundRankFrame, "TOPLEFT", PlayerFrame, "TOPLEFT", 92, -2)
+		if RatedBattlegroundRankFrame.Background then
+			RatedBattlegroundRankFrame.Background:SetSize(42, 42)
+		end
+		if RatedBattlegroundRankFrame.Icons then
+			RatedBattlegroundRankFrame.Icons:SetSize(20, 20)
+			Point(RatedBattlegroundRankFrame.Icons, "CENTER", RatedBattlegroundRankFrame.Background, "CENTER", -0.5, 0)
+		end
+	end
 	Hide(PlayerPortraitBackground)
 	Hide(PlayerFrameBossPortraitFrameTexture)
 	Hide(PlayerPortraitCornerIcon)
@@ -371,7 +517,9 @@ local function SkinPlayer()
 	attackGlow:SetVertexColor(1, 0, 0)
 	attackGlow:SetPoint("TOPLEFT", 1, 1)
 	statusGlow:SetScript("OnUpdate", function(self)
-		self:SetAlpha(PlayerStatusTexture:GetAlpha())
+		if PlayerStatusTexture then
+			self:SetAlpha(PlayerStatusTexture:GetAlpha())
+		end
 	end)
 
 	local manaBar = PlayerFrameAlternateManaBar
@@ -423,16 +571,19 @@ local function TargetFaction(frame)
 		return
 	end
 	local background = nameBackgrounds[frame]
-	if not UnitPlayerControlled(unit) and UnitIsTapped(unit) and not UnitIsTappedByPlayer(unit) and not UnitIsTappedByAllThreatList(unit) then
-		background:SetVertexColor(0.5, 0.5, 0.5)
-	else
-		background:SetVertexColor(UnitSelectionColor(unit))
+	if background then
+		if not UnitPlayerControlled(unit) and UnitIsTapped(unit) and not UnitIsTappedByPlayer(unit) and not UnitIsTappedByAllThreatList(unit) then
+			background:SetVertexColor(0.5, 0.5, 0.5)
+		else
+			background:SetVertexColor(UnitSelectionColor(unit))
+		end
 	end
-	local rankFrame = frame.TextureFrame.RankFrame
-	if rankFrame:IsShown() then
-		Point(frame.pvpIcon, "TOPLEFT", frame.TextureFrame, "TOPLEFT", -13, -1)
-		Point(frame.renegadeIcon, "TOPLEFT", frame.TextureFrame, "TOPLEFT", -7, -2)
-	else
+	local container, _, contextual = GetTargetParts(frame)
+	local rankFrame = contextual and contextual.RankFrame
+	if rankFrame and rankFrame:IsShown() then
+		Point(frame.pvpIcon, "TOPLEFT", container, "TOPLEFT", -13, -1)
+		Point(frame.renegadeIcon, "TOPLEFT", container, "TOPLEFT", -7, -2)
+	elseif rankFrame then
 		Point(frame.pvpIcon, "CENTER", rankFrame, "CENTER", 9, -11)
 		Point(frame.renegadeIcon, "CENTER", rankFrame, "CENTER", 0, 0)
 	end
@@ -454,72 +605,120 @@ local function TargetLeader(frame)
 end
 
 local function FocusSize()
-	local name = FocusFrame.TextureFrame.Name
-	local text = FocusFrameHealthBar.TextString or FocusFrameTextureFrameHealthBarText
+	local container, main, _, healthBar, healthBars = GetTargetParts(FocusFrame)
+	local name = main and main.Name
+	local text = BarText(healthBar) or (healthBars and healthBars.HealthBarText)
+	if not name or not text then
+		return
+	end
 	if FocusFrame.smallSize then
 		name:SetFontObject(FocusFontSmall)
 		name:SetWidth(120)
 		text:SetFontObject(TextStatusBarTextLarge)
-		Point(text, "CENTER", FocusFrame.TextureFrame, "CENTER", -50, 4)
+		Point(text, "CENTER", container, "CENTER", -50, 4)
 	else
 		name:SetFontObject(GameFontNormalSmall)
 		name:SetWidth(100)
 		text:SetFontObject(TextStatusBarText)
-		Point(text, "CENTER", FocusFrame.TextureFrame, "CENTER", -50, 3)
+		Point(text, "CENTER", container, "CENTER", -50, 3)
 	end
 end
 
 local function TargetArt(frame)
-	local name = frame:GetName()
-	local textureFrame = frame.TextureFrame
-	local flash = textureFrame.Flash
-	flash:SetParent(frame)
-	flash:SetDrawLayer("BACKGROUND")
-	frame.Background:SetSize(119, 41)
-	Point(frame.Background, "TOPRIGHT", frame, "TOPRIGHT", -106, -22)
+	local container, main, contextual, healthBar, healthBars, manaBar = GetTargetParts(frame)
+	if not container or not main then
+		return
+	end
+	local flash = container.Flash
+	if flash then
+		flash:SetParent(frame)
+		flash:SetDrawLayer("BACKGROUND")
+	end
+	if container.Background then
+		container.Background:SetSize(119, 41)
+		Point(container.Background, "TOPRIGHT", frame, "TOPRIGHT", -106, -22)
+	end
 	local nameBackground = frame:CreateTexture(nil, "BORDER")
 	Art(nameBackground, TF.."UI-TargetingFrame-LevelBackground", 119, 19)
 	nameBackground:SetPoint("TOPRIGHT", -106, -22)
 	nameBackgrounds[frame] = nameBackground
-	textureFrame.ReputationColor:Hide()
-	Hide(frame.PortraitBackground)
-	frame.Portrait:SetSize(64, 64)
-	Point(frame.Portrait, "TOPRIGHT", frame, "TOPRIGHT", -42, -12)
-	frame.borderTexture:SetDrawLayer("BORDER")
-	textureFrame.Name:SetSize(100, 10)
-	textureFrame.Name:SetJustifyH("CENTER")
-	Point(textureFrame.Name, "CENTER", frame, "CENTER", -50, 19)
-	Point(frame.levelText, "CENTER", frame, "CENTER", 63, -16)
-	Point(frame.deadText, "CENTER", textureFrame, "CENTER", -50, 3)
-	for _, kind in ipairs({ "HealthBar", "ManaBar" }) do
-		local y = kind == "HealthBar" and 3 or -8
-		Point(_G[name.."TextureFrame"..kind.."Text"], "CENTER", textureFrame, "CENTER", -50, y)
-		Point(_G[name.."TextureFrame"..kind.."TextLeft"], "LEFT", textureFrame, "LEFT", 8, y)
-		Point(_G[name.."TextureFrame"..kind.."TextRight"], "RIGHT", textureFrame, "RIGHT", -110, y)
+	if main.ReputationColor then
+		main.ReputationColor:Hide()
 	end
-	Art(frame.highLevelTexture, TF.."UI-TargetingFrame-Skull", 16, 16)
-	Point(frame.highLevelTexture, "CENTER", frame.levelText, "CENTER")
-	Point(frame.leaderIcon, "TOPRIGHT", frame, "TOPRIGHT", -44, -10)
-	Point(frame.raidTargetIcon, "CENTER", frame, "TOPRIGHT", -73, -14)
-	local rankFrame = textureFrame.RankFrame
-	rankFrame:SetSize(28, 28)
-	Point(rankFrame, "TOPRIGHT", textureFrame, "TOPRIGHT", -92, -2)
-	rankFrame.Background:SetSize(42, 42)
-	rankFrame.Icons:SetSize(20, 20)
-	Point(rankFrame.Icons, "CENTER", rankFrame.Background, "CENTER", -0.5, 0)
-	frame.renegadeIcon:SetSize(26, 34)
-	frame.HealthBar:SetSize(119, 12)
-	Point(frame.HealthBar, "TOPRIGHT", frame, "TOPRIGHT", -106, -41)
-	frame.ManaBar:SetSize(119, 12)
-	Point(frame.ManaBar, "TOPRIGHT", frame, "TOPRIGHT", -106, -52)
+	Hide(container.PortraitBackground)
+	if container.Portrait then
+		Unmask(container.Portrait, container.PortraitMask)
+		container.Portrait:SetSize(64, 64)
+		Point(container.Portrait, "TOPRIGHT", frame, "TOPRIGHT", -42, -12)
+	end
+	if frame.borderTexture then
+		frame.borderTexture:SetDrawLayer("BORDER")
+	end
+	if main.Name then
+		main.Name:SetSize(100, 10)
+		main.Name:SetJustifyH("CENTER")
+		Point(main.Name, "CENTER", frame, "CENTER", -50, 19)
+	end
+	if frame.levelText then
+		Point(frame.levelText, "CENTER", frame, "CENTER", 63, -16)
+	end
+	if frame.deadText then
+		Point(frame.deadText, "CENTER", container, "CENTER", -50, 3)
+	end
+	local healthText = healthBars and healthBars.HealthBarText or (healthBar and BarText(healthBar))
+	local healthLeft = healthBars and healthBars.LeftText or (healthBar and healthBar.LeftText)
+	local healthRight = healthBars and healthBars.RightText or (healthBar and healthBar.RightText)
+	local manaText = manaBar and (manaBar.ManaBarText or BarText(manaBar))
+	local manaLeft = manaBar and manaBar.LeftText
+	local manaRight = manaBar and manaBar.RightText
+	for _, info in ipairs({ { healthText, healthLeft, healthRight, 3 }, { manaText, manaLeft, manaRight, -8 } }) do
+		local text, left, right, y = info[1], info[2], info[3], info[4]
+		if text then Point(text, "CENTER", container, "CENTER", -50, y) end
+		if left then Point(left, "LEFT", container, "LEFT", 8, y) end
+		if right then Point(right, "RIGHT", container, "RIGHT", -110, y) end
+	end
+	if frame.highLevelTexture then
+		Art(frame.highLevelTexture, TF.."UI-TargetingFrame-Skull", 16, 16)
+		Point(frame.highLevelTexture, "CENTER", frame.levelText, "CENTER")
+	end
+	if frame.leaderIcon then
+		Point(frame.leaderIcon, "TOPRIGHT", frame, "TOPRIGHT", -44, -10)
+	end
+	if frame.raidTargetIcon then
+		Point(frame.raidTargetIcon, "CENTER", frame, "TOPRIGHT", -73, -14)
+	end
+	local rankFrame = contextual and contextual.RankFrame
+	if rankFrame then
+		rankFrame:SetSize(28, 28)
+		Point(rankFrame, "TOPRIGHT", container, "TOPRIGHT", -92, -2)
+		if rankFrame.Background then rankFrame.Background:SetSize(42, 42) end
+		if rankFrame.Icons then
+			rankFrame.Icons:SetSize(20, 20)
+			Point(rankFrame.Icons, "CENTER", rankFrame.Background, "CENTER", -0.5, 0)
+		end
+	end
+	if frame.renegadeIcon then
+		frame.renegadeIcon:SetSize(26, 34)
+	end
+	if healthBar then
+		healthBar:SetSize(119, 12)
+		Point(healthBar, "TOPRIGHT", frame, "TOPRIGHT", -106, -41)
+	end
+	if manaBar then
+		manaBar:SetSize(119, 12)
+		Point(manaBar, "TOPRIGHT", frame, "TOPRIGHT", -106, -52)
+	end
 	Hide(frame.bossTexture)
-	SkinBars(frame.HealthBar, frame.ManaBar)
+	SkinBars(healthBar, manaBar)
 end
 
 local function SkinTarget(frame, place)
 	skinnedTargets[frame] = true
 	TargetArt(frame)
-	frame.TextureFrame.Flash:SetTexture(TF.."UI-TargetingFrame-Flash")
+	local container = GetTargetParts(frame)
+	if container and container.Flash then
+		container.Flash:SetTexture(TF.."UI-TargetingFrame-Flash")
+	end
 	SkinCategoryBox(frame.CategoryBox, frame, true)
 	UpdateBorder(frame)
 	TargetFaction(frame)
@@ -549,22 +748,35 @@ local function PlaceToT(tot)
 end
 
 local function SkinToT(tot)
+	if not tot or not tot.HealthBar then
+		return function() end
+	end
 	tot.background:SetSize(46, 15)
 	Point(tot.background, "BOTTOMLEFT", tot, "BOTTOMLEFT", 42, 13)
 	tot.Portrait:SetSize(35, 35)
 	Point(tot.Portrait, "TOPLEFT", tot, "TOPLEFT", 5, -5)
-	Art(tot.TextureFrame.Texture, TF.."UI-TargetofTargetFrame", nil, nil, 0.015625, 0.7265625, 0, 0.703125)
-	tot.TextureFrame.Texture:ClearAllPoints()
-	tot.TextureFrame.Texture:SetAllPoints(tot.TextureFrame)
-	local name = tot.TextureFrame.Name
-	name:SetSize(100, 10)
-	name:SetJustifyH("LEFT")
-	Point(name, "BOTTOMLEFT", tot, "BOTTOMLEFT", 42, 2)
-	Point(tot.HealthBar.DeadText, "CENTER", tot, "CENTER", 15, 1)
+	Unmask(tot.Portrait, tot.PortraitMask)
+	local frameTexture = tot.FrameTexture or tot.TextureFrame and tot.TextureFrame.Texture
+	if frameTexture then
+		Art(frameTexture, TF.."UI-TargetofTargetFrame", nil, nil, 0.015625, 0.7265625, 0, 0.703125)
+		frameTexture:ClearAllPoints()
+		frameTexture:SetAllPoints(tot)
+	end
+	local name = tot.Name or (tot.TextureFrame and tot.TextureFrame.Name)
+	if name then
+		name:SetSize(100, 10)
+		name:SetJustifyH("LEFT")
+		Point(name, "BOTTOMLEFT", tot, "BOTTOMLEFT", 42, 2)
+	end
+	if tot.HealthBar.DeadText then
+		Point(tot.HealthBar.DeadText, "CENTER", tot, "CENTER", 15, 1)
+	end
 	tot.HealthBar:SetSize(46, 7)
 	Point(tot.HealthBar, "TOPRIGHT", tot, "TOPRIGHT", -2, -15)
-	tot.ManaBar:SetSize(46, 7)
-	Point(tot.ManaBar, "TOPRIGHT", tot, "TOPRIGHT", -2, -23)
+	if tot.ManaBar then
+		tot.ManaBar:SetSize(46, 7)
+		Point(tot.ManaBar, "TOPRIGHT", tot, "TOPRIGHT", -2, -23)
+	end
 	Hide(tot.PortraitBackground)
 	SkinBars(tot.HealthBar, tot.ManaBar)
 	local place = function()
@@ -602,8 +814,8 @@ local function SpellbarPosition(bar)
 		return
 	end
 	local unit = parent.unit
-	local info = unit and UnitExists(unit) and C_Unit.GetClassification(unit)
-	local elite = info and info.classification ~= "normal"
+	local classification = unit and UnitExists(unit) and C_Unit.GetClassification(unit)
+	local elite = classification and classification ~= "normal"
 	local rows = parent.auraRows or 0
 	local anchor = parent.spellbarAnchor or parent
 	bar:ClearAllPoints()
@@ -649,13 +861,15 @@ local function SkinTargets()
 		end
 	end)
 	hooksecurefunc("TargetFrame_UpdateBuffAnchor", function(frame, buffName, index, numDebuffs, _, _, _, _, mirrored)
-		if index == 1 and skinnedTargets[frame] and (UnitIsFriend("player", frame.unit) or numDebuffs == 0) then
-			TargetAuraAnchor(frame, _G[buffName..index], mirrored)
+		local aura = _G[buffName..index]
+		if index == 1 and aura and skinnedTargets[frame] and (UnitIsFriend("player", frame.unit) or numDebuffs == 0) then
+			TargetAuraAnchor(frame, aura, mirrored)
 		end
 	end)
 	hooksecurefunc("TargetFrame_UpdateDebuffAnchor", function(frame, debuffName, index, numBuffs, _, _, _, _, mirrored)
-		if index == 1 and skinnedTargets[frame] and not (UnitIsFriend("player", frame.unit) and numBuffs > 0) then
-			TargetAuraAnchor(frame, _G[debuffName..index], mirrored)
+		local aura = _G[debuffName..index]
+		if index == 1 and aura and skinnedTargets[frame] and not (UnitIsFriend("player", frame.unit) and numBuffs > 0) then
+			TargetAuraAnchor(frame, aura, mirrored)
 		end
 	end)
 	hooksecurefunc("Target_Spellbar_AdjustPosition", SpellbarPosition)
@@ -689,13 +903,25 @@ local function SkinBosses()
 		Art(frame.borderTexture, TF.."UI-UnitFrame-Boss", 232, 100, 0.09375, 1, 0, 0.78125)
 		Point(frame.borderTexture, "TOPLEFT", frame, "TOPLEFT")
 		frame.borderTexture:SetVertexColor(1, 1, 1)
-		Art(frame.TextureFrame.Flash, TF.."UI-UnitFrame-Boss-Flash", 242, 93, 0, 0.945, 0, 0.73125)
-		Point(frame.TextureFrame.Flash, "TOPLEFT", frame, "TOPLEFT", -24, 0)
-		Point(frame.levelText, "CENTER", frame, "CENTER", 12, -16)
-		Point(frame.raidTargetIcon, "RIGHT", frame, "RIGHT", -90, 0)
-		Point(frame.threatNumericIndicator, "BOTTOM", frame, "TOP", -85, -22)
+		local container = GetTargetParts(frame)
+		local flash = container and container.Flash
+		if flash then
+			Art(flash, TF.."UI-UnitFrame-Boss-Flash", 242, 93, 0, 0.945, 0, 0.73125)
+			Point(flash, "TOPLEFT", frame, "TOPLEFT", -24, 0)
+		end
+		if frame.levelText then
+			Point(frame.levelText, "CENTER", frame, "CENTER", 12, -16)
+		end
+		if frame.raidTargetIcon then
+			Point(frame.raidTargetIcon, "RIGHT", frame, "RIGHT", -90, 0)
+		end
+		if frame.threatNumericIndicator then
+			Point(frame.threatNumericIndicator, "BOTTOM", frame, "TOP", -85, -22)
+		end
 		TargetFaction(frame)
-		SpellbarPosition(frame.spellbar)
+		if frame.spellbar then
+			SpellbarPosition(frame.spellbar)
+		end
 	end
 	hooksecurefunc(BossTargetFrameContainer, "Layout", function()
 		Protected(PlaceBosses)
@@ -733,7 +959,9 @@ local function SkinPet()
 	Point(PetFrameHealthBar, "TOPLEFT", PetFrame, "TOPLEFT", 47, -22)
 	PetFrameManaBar:SetSize(69, 8)
 	Point(PetFrameManaBar, "TOPLEFT", PetFrame, "TOPLEFT", 47, -29)
-	Point(PetFrameHappiness, "LEFT", PetFrame, "RIGHT", -7, -4)
+	if PetFrameHappiness then
+		Point(PetFrameHappiness, "LEFT", PetFrame, "RIGHT", -7, -4)
+	end
 	PetFrameBackground:Hide()
 	Hide(PetFrame.PortraitBackground)
 	SkinBars(PetFrameHealthBar, PetFrameManaBar)
@@ -747,41 +975,69 @@ end
 local function PartyArt(frame)
 	local vehicle = frame.state == "vehicle"
 	local dx = vehicle and -3 or 0
-	if vehicle then
+	local healthBar = frame.healthbar or frame.HealthBar
+	local manaBar = frame.manabar or frame.ManaBar
+	local healthContainer = frame.HealthBarContainer
+	if vehicle and frame.VehicleTexture then
 		local natural = UnitVehicleSkin(frame.unitToken) == "Natural"
 		Art(frame.VehicleTexture, VF..(natural and "UI-Vehicles-PartyFrame-Organic" or "UI-Vehicles-PartyFrame"), 128, 64)
 		Point(frame.VehicleTexture, "TOPLEFT", frame, "TOPLEFT", -6, 6)
 	end
-	Art(frame.Flash, TF.."UI-PartyFrame-Flash", 128, 64)
-	Point(frame.Flash, "TOPLEFT", frame, "TOPLEFT", -3, 2)
-	Art(frame.Status, [[Interface\Buttons\UI-Debuff-Overlays]], 36, 36, 0, 0.2734375, 0, 0.5625)
-	frame.Status:SetBlendMode("ADD")
-	Point(frame.Status, "CENTER", frame.Portrait, "CENTER")
-	Point(frame.Portrait, "TOPLEFT", frame, "TOPLEFT", vehicle and 4 or 7, vehicle and -9 or -6)
-	Point(frame.LeaderIcon, "TOPLEFT", frame, "TOPLEFT", dx, 0)
-	Point(frame.GuideIcon, "TOPLEFT", frame, "TOPLEFT", dx, 0)
-	Point(frame.MasterIcon, "TOPLEFT", frame, "TOPLEFT", 32 + dx, 0)
-	Point(frame.PVPIcon, "TOPLEFT", frame, "TOPLEFT", -9 + dx, -15)
-	Point(frame.Disconnect, "LEFT", frame, "LEFT", -7 + dx, -1)
-	frame.HealthBar:SetSize(70, 8)
-	Point(frame.HealthBar, "TOPLEFT", frame, "TOPLEFT", 47, -12)
-	frame.ManaBar:SetSize(70, 8)
-	Point(frame.ManaBar, "TOPLEFT", frame, "TOPLEFT", 47, -21)
-	for _, bar in ipairs({ frame.HealthBar, frame.ManaBar }) do
-		local y = bar == frame.HealthBar and 12 or 2
-		Point(bar.Text, "CENTER", frame, "CENTER", 20, y)
-		Point(bar.LeftText, "LEFT", frame, "LEFT", 42, y)
-		Point(bar.RightText, "RIGHT", frame, "RIGHT", -10, y)
+	if frame.Flash then
+		Art(frame.Flash, TF.."UI-PartyFrame-Flash", 128, 64)
+		Point(frame.Flash, "TOPLEFT", frame, "TOPLEFT", -3, 2)
 	end
-	frame.name:SetWidth(0)
-	Point(frame.name, "BOTTOMLEFT", frame, "BOTTOMLEFT", 50, 43)
-	HealthColor(frame.HealthBar)
-	ManaColor(frame.ManaBar)
+	if frame.Status then
+		Art(frame.Status, [[Interface\Buttons\UI-Debuff-Overlays]], 36, 36, 0, 0.2734375, 0, 0.5625)
+		frame.Status:SetBlendMode("ADD")
+		Point(frame.Status, "CENTER", frame.Portrait, "CENTER")
+	end
+	Unmask(frame.Portrait, frame.PortraitMask)
+	Point(frame.Portrait, "TOPLEFT", frame, "TOPLEFT", vehicle and 4 or 7, vehicle and -9 or -6)
+	if frame.LeaderIcon then Point(frame.LeaderIcon, "TOPLEFT", frame, "TOPLEFT", dx, 0) end
+	if frame.GuideIcon then Point(frame.GuideIcon, "TOPLEFT", frame, "TOPLEFT", dx, 0) end
+	if frame.MasterIcon then Point(frame.MasterIcon, "TOPLEFT", frame, "TOPLEFT", 32 + dx, 0) end
+	if frame.PVPIcon then Point(frame.PVPIcon, "TOPLEFT", frame, "TOPLEFT", -9 + dx, -15) end
+	if frame.Disconnect then Point(frame.Disconnect, "LEFT", frame, "LEFT", -7 + dx, -1) end
+	if healthContainer then
+		Point(healthContainer, "TOPLEFT", frame, "TOPLEFT", 47, -12)
+		healthContainer:SetSize(70, 8)
+	end
+	if healthBar then
+		healthBar:SetSize(70, 8)
+		Point(healthBar, "TOPLEFT", frame, "TOPLEFT", 47, -12)
+	end
+	if manaBar then
+		manaBar:SetSize(70, 8)
+		Point(manaBar, "TOPLEFT", frame, "TOPLEFT", 47, -21)
+	end
+	local healthText = (healthContainer and healthContainer.CenterText) or (healthBar and BarText(healthBar))
+	local healthLeft = (healthContainer and healthContainer.LeftText) or (healthBar and healthBar.LeftText)
+	local healthRight = (healthContainer and healthContainer.RightText) or (healthBar and healthBar.RightText)
+	if healthText then Point(healthText, "CENTER", frame, "CENTER", 20, 12) end
+	if healthLeft then Point(healthLeft, "LEFT", frame, "LEFT", 42, 12) end
+	if healthRight then Point(healthRight, "RIGHT", frame, "RIGHT", -10, 12) end
+	if manaBar then
+		local manaText = BarText(manaBar) or manaBar.CenterText
+		if manaText then Point(manaText, "CENTER", frame, "CENTER", 20, 2) end
+		if manaBar.LeftText then Point(manaBar.LeftText, "LEFT", frame, "LEFT", 42, 2) end
+		if manaBar.RightText then Point(manaBar.RightText, "RIGHT", frame, "RIGHT", -10, 2) end
+	end
+	if frame.name then
+		frame.name:SetWidth(0)
+		Point(frame.name, "BOTTOMLEFT", frame, "BOTTOMLEFT", 50, 43)
+	end
+	if healthBar then
+		HealthColor(healthBar)
+	end
+	if manaBar then
+		ManaColor(manaBar)
+	end
 end
 
 local function PartyPvP(frame)
 	local icon = frame.PVPIcon
-	if not icon:IsShown() then
+	if not icon or not icon:IsShown() then
 		return
 	end
 	local unit = frame:GetUnit()
@@ -794,6 +1050,9 @@ local function PartyPvP(frame)
 end
 
 local function PartyRole(frame)
+	if not frame.RoleIcon then
+		return
+	end
 	local isTank, isHealer, isDamage = UnitGroupRolesAssigned(frame:GetUnit())
 	local role = isTank and "TANK" or isHealer and "HEALER" or isDamage and "DAMAGER"
 	if role then
@@ -803,43 +1062,72 @@ end
 
 local function SkinParty(frame)
 	local prefix = frame:GetName()
-	frame.Flash:SetParent(frame)
-	frame.Flash:SetDrawLayer("BACKGROUND")
+	local healthBar = frame.healthbar or frame.HealthBar
+	local manaBar = frame.manabar or frame.ManaBar
+	if frame.Flash then
+		frame.Flash:SetParent(frame)
+		frame.Flash:SetDrawLayer("BACKGROUND")
+	end
 	local background = _G[prefix.."Background"]
-	background:SetSize(72, 20)
-	Point(background, "TOPLEFT", frame, "TOPLEFT", 45, -11)
+	if background then
+		background:SetSize(72, 20)
+		Point(background, "TOPLEFT", frame, "TOPLEFT", 45, -11)
+	end
+	Unmask(frame.Portrait, frame.PortraitMask)
 	frame.Portrait:SetSize(37, 37)
-	Art(frame.Texture, TF.."UI-PartyFrame", 128, 64)
-	Point(frame.Texture, "TOPLEFT", frame, "TOPLEFT", 0, -2)
-	Art(frame.GuideIcon, ROLES, 19, 19, 0, 0.296875, 0.015625, 0.3125)
-	frame.RoleIcon:SetSize(19, 19)
-	Point(frame.RoleIcon, "TOPLEFT", frame, "TOPLEFT", 7, -33)
-	Point(frame.AuraFrameContainer, "TOPLEFT", frame, "TOPLEFT", 48, -32)
-	Point(frame.notPresentIcon, "LEFT", frame, "RIGHT", -7, 5)
-	Point(frame.ReadyCheck, "CENTER", frame.Portrait, "CENTER")
-	SkinBars(frame.HealthBar, frame.ManaBar)
+	if frame.Texture then
+		Art(frame.Texture, TF.."UI-PartyFrame", 128, 64)
+		Point(frame.Texture, "TOPLEFT", frame, "TOPLEFT", 0, -2)
+	end
+	if frame.GuideIcon then
+		Art(frame.GuideIcon, ROLES, 19, 19, 0, 0.296875, 0.015625, 0.3125)
+	end
+	if frame.RoleIcon then
+		frame.RoleIcon:SetSize(19, 19)
+		Point(frame.RoleIcon, "TOPLEFT", frame, "TOPLEFT", 7, -33)
+	end
+	if frame.AuraFrameContainer then
+		Point(frame.AuraFrameContainer, "TOPLEFT", frame, "TOPLEFT", 48, -32)
+	end
+	if frame.notPresentIcon then
+		Point(frame.notPresentIcon, "LEFT", frame, "RIGHT", -7, 5)
+	end
+	if frame.ReadyCheck then
+		Point(frame.ReadyCheck, "CENTER", frame.Portrait, "CENTER")
+	end
+	SkinBars(healthBar, manaBar)
 
 	local pet = frame.PetFrame
-	local petName = pet:GetName()
-	local petTexture = _G[petName.."Texture"]
-	local petFlash = _G[petName.."Flash"]
-	local petPortrait = _G[petName.."Portrait"]
-	local function PetScale()
-		if petTexture.SetScale then
-			petTexture:SetScale(1)
+	if pet then
+		local petTexture = pet.Texture or (pet:GetName() and _G[pet:GetName().."Texture"])
+		local petFlash = pet.Flash or (pet:GetName() and _G[pet:GetName().."Flash"])
+		local petPortrait = pet.Portrait or (pet:GetName() and _G[pet:GetName().."Portrait"])
+		local function PetScale()
+			if petTexture and petTexture.SetScale then
+				petTexture:SetScale(1)
+			end
 		end
+		if petTexture then
+			Art(petTexture, TF.."UI-PartyFrame", 64, 32)
+			Point(petTexture, "TOPLEFT", pet, "TOPLEFT", 0, -1)
+		end
+		if petFlash then
+			Art(petFlash, TF.."UI-PartyFrame-Flash", 64, 32)
+			Point(petFlash, "TOPLEFT", pet, "TOPLEFT", -1, 1)
+		end
+		if petPortrait then
+			Unmask(petPortrait, pet.PortraitMask)
+			petPortrait:SetSize(18, 18)
+			Point(petPortrait, "TOPLEFT", pet, "TOPLEFT", 3, -3)
+		end
+		if pet.HealthBar then
+			pet.HealthBar:SetSize(35, 4)
+			Point(pet.HealthBar, "TOPLEFT", pet, "TOPLEFT", 23, -6)
+			SkinBars(pet.HealthBar)
+		end
+		PetScale()
+		pet:HookScript("OnShow", PetScale)
 	end
-	Art(petTexture, TF.."UI-PartyFrame", 64, 32)
-	Point(petTexture, "TOPLEFT", pet, "TOPLEFT", 0, -1)
-	Art(petFlash, TF.."UI-PartyFrame-Flash", 64, 32)
-	Point(petFlash, "TOPLEFT", pet, "TOPLEFT", -1, 1)
-	petPortrait:SetSize(18, 18)
-	Point(petPortrait, "TOPLEFT", pet, "TOPLEFT", 3, -3)
-	pet.HealthBar:SetSize(35, 4)
-	Point(pet.HealthBar, "TOPLEFT", pet, "TOPLEFT", 23, -6)
-	SkinBars(pet.HealthBar)
-	PetScale()
-	pet:HookScript("OnShow", PetScale)
 
 	PartyArt(frame)
 	PartyPvP(frame)
@@ -850,7 +1138,9 @@ local function SkinParty(frame)
 	hooksecurefunc(frame, "UpdateAssignedRoles", PartyRole)
 	Protected(function()
 		frame:SetSize(128, 53)
-		pet:SetSize(64, 26)
+		if pet then
+			pet:SetSize(64, 26)
+		end
 	end)
 end
 
@@ -944,6 +1234,8 @@ local function AttachCastBar()
 end
 
 local function CastBarLook(bar, look)
+	bar.classicStyleCastBar = true
+	bar.playCastFX = false
 	local small = look ~= "CLASSIC"
 	local border, flash, shield, text = bar.Border, bar.Flash, bar.BorderShield, bar.Text
 	Art(border, CB..(small and "UI-CastingBar-Border-Small" or "UI-CastingBar-Border"))
@@ -988,7 +1280,9 @@ local function CastBarLook(bar, look)
 		bar.Spark:SetTexCoord(0, 1, 0.0625, 1.0625)
 	end
 	if bar.TextBorder then
-		Hide(bar.TextBorder)
+		bar.TextBorder:SetTexture(nil)
+		bar.TextBorder:SetAlpha(0)
+		bar.TextBorder:Hide()
 	end
 end
 
@@ -1008,8 +1302,12 @@ local function SkinCastBar(bar, look)
 		return
 	end
 	skinnedCastBars[bar] = true
+	bar.classicStyleCastBar = true
+	bar.playCastFX = false
 	ClassicBar(bar)
-	bar.Background:SetTexture(0, 0, 0, 0.5)
+	bar.Background:SetTexture("Interface\\Buttons\\WHITE8X8")
+	bar.Background:SetVertexColor(0, 0, 0, 0.5)
+	bar.Background:SetTexCoord(0, 1, 0, 1)
 	bar.Background:SetDrawLayer("BACKGROUND")
 	bar.Background:ClearAllPoints()
 	bar.Background:SetAllPoints(bar)
@@ -1059,7 +1357,9 @@ local function SkinTotems()
 		if button then
 			local name = button:GetName()
 			local background = _G[name.."Background"]
-			background:SetSize(34, 34)
+			if background then
+				background:SetSize(34, 34)
+			end
 			for _, child in ipairs({ button:GetChildren() }) do
 				if child.Border then
 					child:SetSize(38, 38)
@@ -1069,7 +1369,9 @@ local function SkinTotems()
 			end
 		end
 	end
-	Point(TotemFrameTotem1, "TOPLEFT", TotemFrame, "TOPLEFT")
+	if TotemFrameTotem1 then
+		Point(TotemFrameTotem1, "TOPLEFT", TotemFrame, "TOPLEFT")
+	end
 	hooksecurefunc("TotemButton_Update", TotemIcon)
 end
 

@@ -86,13 +86,19 @@ function ClassicUI:OnInitialize()
 	self.db.RegisterCallback(self, "OnProfileReset", "RefreshConfig")
 
 	AceConfig:RegisterOptionsTable("ClassicUI", function() return self:BuildOptions() end)
-	self.optionsFrame = AceConfigDialog:AddToBlizOptions("ClassicUI", L["ClassicUI"], nil, "general")
+	-- The DF Settings backend is currently broken on this client (SettingsInbound nil).
+	-- Guard Blizzard options registration so addon init, modules and slash commands still work.
+	local function addToBliz(...)
+		local ok, frame = pcall(AceConfigDialog.AddToBlizOptions, AceConfigDialog, ...)
+		return ok and frame or nil
+	end
+	self.optionsFrame = addToBliz("ClassicUI", L["ClassicUI"], nil, "general")
 	for name, module in self:IterateModules() do
 		if module.options then
-			AceConfigDialog:AddToBlizOptions("ClassicUI", module.options.name, L["ClassicUI"], name)
+			addToBliz("ClassicUI", module.options.name, L["ClassicUI"], name)
 		end
 	end
-	AceConfigDialog:AddToBlizOptions("ClassicUI", L["Profiles"], L["ClassicUI"], "profiles")
+	addToBliz("ClassicUI", L["Profiles"], L["ClassicUI"], "profiles")
 
 	self:RegisterChatCommand("classicui", "SlashCommand")
 	self:RegisterChatCommand("cui", "SlashCommand")
@@ -111,6 +117,10 @@ function ClassicUI:RefreshConfig()
 end
 
 function ClassicUI:SlashCommand()
-	InterfaceOptionsFrame_OpenToCategory(self.optionsFrame)
-	InterfaceOptionsFrame_OpenToCategory(self.optionsFrame)
+	if self.optionsFrame and InterfaceOptionsFrame_OpenToCategory then
+		pcall(InterfaceOptionsFrame_OpenToCategory, self.optionsFrame)
+		pcall(InterfaceOptionsFrame_OpenToCategory, self.optionsFrame)
+	else
+		self:Print("Blizzard options panel is unavailable on this client version.")
+	end
 end

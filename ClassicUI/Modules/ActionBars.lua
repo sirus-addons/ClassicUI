@@ -1,5 +1,16 @@
 local L = LibStub("AceLocale-3.0"):GetLocale("ClassicUI")
 local M = ClassicUI:NewModule("ActionBars")
+
+-- Layout changes move protected action-bar frames. Doing that during combat is
+-- blocked (and partial updates leave KActionBars/QbUI layouts half-applied), so
+-- defer every layout pass until PLAYER_REGEN_ENABLED fires.
+local function CombatDeferred()
+	if InCombatLockdown() then
+		M.pending = true
+		return true
+	end
+	return false
+end
 M.displayName = L["Bottom panel"]
 
 local _G = _G
@@ -31,14 +42,14 @@ local MICRO_BUTTONS = {
 	{ "GuildMicroButton", "GUILD" },
 	{ "LFDMicroButton", "LFG" },
 	{ "CollectionsMicroButton", "Mounts" },
-	{ "EncounterJournalMicroButton", "EJ" },
+	{ "EJMicroButton", "EJ" },
 	{ "StoreMicroButton", "BStore" },
 	{ "MainMenuMicroButton", "MainMenu" },
 }
 
 local VEHICLE_MICRO_BUTTONS = {
 	"CharacterMicroButton", "SpellbookMicroButton", "AchievementMicroButton", "QuestLogMicroButton", "SocialsMicroButton",
-	"GuildMicroButton", "LFDMicroButton", "CollectionsMicroButton", "EncounterJournalMicroButton", "MainMenuMicroButton",
+	"GuildMicroButton", "LFDMicroButton", "CollectionsMicroButton", "EJMicroButton", "MainMenuMicroButton",
 }
 
 local BAR_BUTTONS = {
@@ -47,11 +58,16 @@ local BAR_BUTTONS = {
 	MultiBarBottomRightButton = 12,
 	MultiBarRightButton = 12,
 	MultiBarLeftButton = 12,
-	ShapeshiftButton = 10,
+	StanceButton = 10,
 	PossessButton = 2,
 	PetActionButton = 10,
 	VehicleMenuBarActionButton = 6,
 }
+
+local StanceBar = StanceBar or _G.StanceBar
+local PossessActionBar = PossessActionBar or _G.PossessActionBar
+local VehicleMenuBar = VehicleMenuBar or _G.VehicleMenuBar
+local possessBackgrounds = {}
 
 local VEHICLE = "Interface\\Vehicles\\UI-Vehicles-"
 local ENDCAP = VEHICLE .. "Endcap"
@@ -213,6 +229,9 @@ local function UpdateNormalTexture(button)
 		return
 	end
 	local normal = _G[button:GetName() .. "NormalTexture"]
+	if not normal then
+		return
+	end
 	local empty = button.action and not HasAction(button.action)
 	SetTex(normal, empty and QUICKSLOT or QUICKSLOT2)
 end
@@ -227,16 +246,20 @@ local function SkinActionButton(button)
 	end
 
 	local icon = button.icon or _G[name .. "Icon"]
-	icon:ClearAllPoints()
-	icon:SetAllPoints(button)
-	icon:SetTexCoord(0, 1, 0, 1)
+	if icon then
+		icon:ClearAllPoints()
+		icon:SetAllPoints(button)
+		icon:SetTexCoord(0, 1, 0, 1)
+	end
 
 	local normal = _G[name .. "NormalTexture"]
-	normal:SetDrawLayer("ARTWORK")
-	normal:ClearAllPoints()
-	normal:SetPoint("CENTER", button, "CENTER", 0, -1)
-	normal:SetSize(size, size)
-	normal:SetVertexColor(1, 1, 1, name:find("^MultiBar") and 0.5 or 1)
+	if normal then
+		normal:SetDrawLayer("ARTWORK")
+		normal:ClearAllPoints()
+		normal:SetPoint("CENTER", button, "CENTER", 0, -1)
+		normal:SetSize(size, size)
+		normal:SetVertexColor(1, 1, 1, name:find("^MultiBar") and 0.5 or 1)
+	end
 	skinned[button] = true
 	UpdateNormalTexture(button)
 
@@ -251,17 +274,21 @@ local function SkinActionButton(button)
 	FillButton(button.NewActionTexture, button, HILIGHT, "ADD")
 
 	local hotkey = button.HotKey or _G[name .. "HotKey"]
-	hotkey:SetSize(36, 10)
-	hotkey:SetFont("Fonts\\ARIALN.TTF", 12, "OUTLINE, THICKOUTLINE, MONOCHROME")
-	if not grayHotKey[hotkey] then
-		grayHotKey[hotkey] = true
-		hooksecurefunc(hotkey, "SetVertexColor", GrayHotKey)
+	if hotkey then
+		hotkey:SetSize(36, 10)
+		hotkey:SetFont("Fonts\\ARIALN.TTF", 12, "OUTLINE, THICKOUTLINE, MONOCHROME")
+		if not grayHotKey[hotkey] then
+			grayHotKey[hotkey] = true
+			hooksecurefunc(hotkey, "SetVertexColor", GrayHotKey)
+		end
+		GrayHotKey(hotkey, hotkey:GetTextColor())
+		PlaceHotKey(button)
 	end
-	GrayHotKey(hotkey, hotkey:GetTextColor())
-	PlaceHotKey(button)
 
 	local count = button.Count or _G[name .. "Count"]
-	Place(count, "BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+	if count then
+		Place(count, "BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+	end
 
 	local border = button.Border or _G[name .. "Border"]
 	if border then
@@ -284,12 +311,14 @@ local function SkinActionButton(button)
 	end
 
 	local cooldown = button.cooldown or _G[name .. "Cooldown"]
-	if vehicleButton[button] then
-		cooldown:ClearAllPoints()
-		cooldown:SetAllPoints(button)
-	else
-		Place(cooldown, "CENTER", button, "CENTER", 0, -1)
-		cooldown:SetSize(36, 36)
+	if cooldown then
+		if vehicleButton[button] then
+			cooldown:ClearAllPoints()
+			cooldown:SetAllPoints(button)
+		else
+			Place(cooldown, "CENTER", button, "CENTER", 0, -1)
+			cooldown:SetSize(36, 36)
+		end
 	end
 end
 
@@ -304,7 +333,7 @@ local function SetButtonSize(prefix, size)
 end
 
 local function Gap(prefix, i, size)
-	if prefix == "ShapeshiftButton" then
+	if prefix == "StanceButton" then
 		return i == 2 and 8 or 7
 	elseif prefix == "PetActionButton" and i == 7 then
 		return 7
@@ -350,7 +379,7 @@ end
 
 local function ShownWatchBars()
 	local xp, rep
-	for _, container in ipairs(StatusTrackingBarManager.barContainers) do
+	for _, container in ipairs(StatusTrackingBarManager.barContainers or {}) do
 		if container.shownBar == MainMenuExpBar then
 			xp = true
 		elseif container.shownBar == ReputationWatchBar then
@@ -405,21 +434,34 @@ function M:CreateArt()
 	ActionBarUpButton = ActionBarUpButton or page.UpButton
 	ActionBarDownButton = ActionBarDownButton or page.DownButton
 
-	self.shapeshiftLeft = NewTexture(ShapeshiftBarFrame, "ShapeshiftBarLeft", "BACKGROUND", SHAPESHIFT, 47, 38, 0, 0.734375, 0, 0.296875)
-	self.shapeshiftLeft:SetPoint("BOTTOMLEFT", ShapeshiftBarFrame, "BOTTOMLEFT", 0, 0)
-	self.shapeshiftMiddle = NewTexture(ShapeshiftBarFrame, "ShapeshiftBarMiddle", "BACKGROUND", "Interface\\ShapeshiftBar\\ShapeshiftBarMiddle", 37, 38)
-	self.shapeshiftRight = NewTexture(ShapeshiftBarFrame, "ShapeshiftBarRight", "BACKGROUND", SHAPESHIFT, 43, 38, 0.328125, 1, 0.3125, 0.6015625)
+	if StanceBar then
+		self.shapeshiftLeft = NewTexture(StanceBar, "ShapeshiftBarLeft", "BACKGROUND", SHAPESHIFT, 47, 38, 0, 0.734375, 0, 0.296875)
+		self.shapeshiftLeft:SetPoint("BOTTOMLEFT", StanceBar, "BOTTOMLEFT", 0, 0)
+		self.shapeshiftMiddle = NewTexture(StanceBar, "ShapeshiftBarMiddle", "BACKGROUND", "Interface\\ShapeshiftBar\\ShapeshiftBarMiddle", 37, 38)
+		self.shapeshiftRight = NewTexture(StanceBar, "ShapeshiftBarRight", "BACKGROUND", SHAPESHIFT, 43, 38, 0.328125, 1, 0.3125, 0.6015625)
+	else
+		self.shapeshiftLeft = MainMenuBar:CreateTexture(nil, "BACKGROUND")
+		self.shapeshiftMiddle = MainMenuBar:CreateTexture(nil, "BACKGROUND")
+		self.shapeshiftRight = MainMenuBar:CreateTexture(nil, "BACKGROUND")
+	end
 
-	NewTexture(PossessBarFrame, "PossessBackground1", "BACKGROUND", SHAPESHIFT, 47, 38, 0, 0.734375, 0, 0.296875):SetPoint("BOTTOMLEFT", PossessBarFrame, "BOTTOMLEFT", 0, 0)
-	NewTexture(PossessBarFrame, "PossessBackground2", "BORDER", SHAPESHIFT, 43, 38, 0.328125, 1, 0.3125, 0.6015625):SetPoint("LEFT", PossessBackground1, "RIGHT", 0, 0)
+	if PossessActionBar then
+		possessBackgrounds[1] = NewTexture(PossessActionBar, "PossessBackground1", "BACKGROUND", SHAPESHIFT, 47, 38, 0, 0.734375, 0, 0.296875)
+		possessBackgrounds[1]:SetPoint("BOTTOMLEFT", PossessActionBar, "BOTTOMLEFT", 0, 0)
+		possessBackgrounds[2] = NewTexture(PossessActionBar, "PossessBackground2", "BORDER", SHAPESHIFT, 43, 38, 0.328125, 1, 0.3125, 0.6015625)
+		possessBackgrounds[2]:SetPoint("LEFT", possessBackgrounds[1], "RIGHT", 0, 0)
+	end
 
-	self.petLeft = NewTexture(PetActionBarFrame, "SlidingActionBarTexture0", "BACKGROUND", "Interface\\PetActionBar\\UI-PetBar", 256, 44, 0, 1, 0.015625, 0.359375)
-	self.petLeft:SetPoint("TOPLEFT", PetActionBarFrame, "TOPLEFT", 0, 0)
-	self.petRight = NewTexture(PetActionBarFrame, "SlidingActionBarTexture1", "BACKGROUND", "Interface\\PetActionBar\\UI-PetBar", 184, 44, 0, 0.71875, 0.375, 0.71875)
-	self.petRight:SetPoint("LEFT", self.petLeft, "RIGHT", 0, 0)
+	if PetActionBarFrame then
+		self.petLeft = NewTexture(PetActionBarFrame, "SlidingActionBarTexture0", "BACKGROUND", "Interface\\PetActionBar\\UI-PetBar", 256, 44, 0, 1, 0.015625, 0.359375)
+		self.petLeft:SetPoint("TOPLEFT", PetActionBarFrame, "TOPLEFT", 0, 0)
+		self.petRight = NewTexture(PetActionBarFrame, "SlidingActionBarTexture1", "BACKGROUND", "Interface\\PetActionBar\\UI-PetBar", 184, 44, 0, 0.71875, 0.375, 0.71875)
+		self.petRight:SetPoint("LEFT", self.petLeft, "RIGHT", 0, 0)
+	end
 end
 
 function M:UpdateArt()
+	if CombatDeferred() then return end
 	local art = MainMenuBarArtFrame
 	art:Show()
 	art:SetScale(1)
@@ -440,6 +482,9 @@ end
 
 function M:UpdateShapeshiftArt(forms, bottomLeft)
 	local left, middle, right = self.shapeshiftLeft, self.shapeshiftMiddle, self.shapeshiftRight
+	if not left then
+		return
+	end
 	left:SetShown(not bottomLeft)
 	right:SetShown(not bottomLeft)
 	middle:Hide()
@@ -455,7 +500,7 @@ function M:UpdateShapeshiftArt(forms, bottomLeft)
 		middle:SetTexCoord(0, forms - 2, 0, 1)
 		right:SetPoint("LEFT", middle, "RIGHT", 0, 0)
 	end
-	SetButtonSize("ShapeshiftButton", bottomLeft and 50 or 64)
+	SetButtonSize("StanceButton", bottomLeft and 50 or 64)
 end
 
 function M:UpdateBars()
@@ -492,10 +537,10 @@ function M:UpdateBars()
 	LayoutButtons("MultiBarRightButton", MultiBarRight, false, 0, 0, 36)
 	LayoutButtons("MultiBarLeftButton", MultiBarLeft, false, 0, 0, 36)
 
-	PlaceBar(ShapeshiftBarFrame, 29, 32, "BOTTOMLEFT", UIParent, "BOTTOM", -482, top)
-	LayoutButtons("ShapeshiftButton", ShapeshiftBarFrame, true, forms == 1 and 12 or 10, 3, 30)
-	PlaceBar(PossessBarFrame, 29, 32, "BOTTOMLEFT", UIParent, "BOTTOM", -482, top)
-	LayoutButtons("PossessButton", PossessBarFrame, true, 10, 3, 30)
+	PlaceBar(StanceBar, 29, 32, "BOTTOMLEFT", UIParent, "BOTTOM", -482, top)
+	LayoutButtons("StanceButton", StanceBar, true, forms == 1 and 12 or 10, 3, 30)
+	PlaceBar(PossessActionBar, 29, 32, "BOTTOMLEFT", UIParent, "BOTTOM", -482, top)
+	LayoutButtons("PossessButton", PossessActionBar, true, 10, 3, 30)
 	if MultiCastActionBarFrame and IsDefault(MultiCastActionBarFrame) then
 		PlaceBase(MultiCastActionBarFrame, "BOTTOMLEFT", UIParent, "BOTTOM", -482, top)
 	end
@@ -505,10 +550,10 @@ function M:UpdateBars()
 	local leaveX = 40
 	if leaveShown then
 		local leaveY = top
-		if PossessBarFrame:IsShown() then
+		if PossessActionBar and PossessActionBar:IsShown() then
 			leaveX, leaveY = 138, top + 2
 		elseif forms > 0 then
-			leaveX, leaveY = 30 + ButtonX("ShapeshiftButton", forms, forms == 1 and 12 or 10, 30) + 60, top + 2
+			leaveX, leaveY = 30 + ButtonX("StanceButton", forms, forms == 1 and 12 or 10, 30) + 60, top + 2
 		elseif multiCast then
 			leaveX, leaveY = 30 + MultiCastActionBarFrame:GetWidth() + 30, top + MultiCastActionBarFrame:GetHeight() / 2 - 16
 		end
@@ -537,18 +582,26 @@ function M:UpdateBars()
 		end
 	end
 	LayoutButtons("PetActionButton", PetActionBarFrame, true, 36, 2, 30)
-	self.petLeft:SetShown(not bottomLeft and not aboveShapeshift)
-	self.petRight:SetShown(not bottomLeft and not aboveShapeshift)
+	if self.petLeft then
+		self.petLeft:SetShown(not bottomLeft and not aboveShapeshift)
+		self.petRight:SetShown(not bottomLeft and not aboveShapeshift)
+	end
 
 	self:LayoutVehicleButtons()
 end
 
 local function VehicleSkin()
+	if not VehicleMenuBar then
+		return nil, 1
+	end
 	local state = VehicleMenuBar.currPitchVisible and 2 or 1
 	return VEHICLE_SKINS[VehicleMenuBar.currSkin] or VEHICLE_SKINS.Mechanical, state
 end
 
 function M:LayoutVehicleButtons()
+	if not VehicleMenuBar then
+		return
+	end
 	local skin, state = VehicleSkin()
 	local x, y, scale = skin.actions[1], skin.actions[2], skin.actions[3]
 	local prev
@@ -606,11 +659,20 @@ end
 
 local function PlacePitchMarker(pitch)
 	local slider = VehicleMenuBarPitchSlider
+	if not slider or not VehicleMenuBarPitchSliderMarker then
+		return
+	end
 	VehicleMenuBarPitchSliderMarker:SetPoint("CENTER", slider, "BOTTOM", 0, pitch * (slider:GetHeight() - 20) + 8)
 end
 
 function M:SkinVehicle()
+	if not VehicleMenuBar or not vehicleArt then
+		return
+	end
 	local skin, state = VehicleSkin()
+	if not skin then
+		return
+	end
 	vehicleArt:SetWidth(skin.width[state])
 	vehicleArt:SetFrameLevel(VehicleMenuBar:GetFrameLevel())
 	for _, data in pairs(VEHICLE_SKINS) do
@@ -646,6 +708,9 @@ function M:SkinVehicle()
 end
 
 function M:SetupVehicle()
+	if not VehicleMenuBar then
+		return
+	end
 	vehicleArt = CreateFrame("Frame", nil, VehicleMenuBar)
 	vehicleArt:SetHeight(53)
 	vehicleArt:SetPoint("BOTTOM", VehicleMenuBar, "BOTTOM", 0, 0)
@@ -681,8 +746,14 @@ end
 function M:UpdatePossess()
 	for i = 1, BAR_BUTTONS.PossessButton do
 		local _, _, enabled = GetPossessInfo(i)
-		_G["PossessBackground" .. i]:SetShown(enabled)
-		_G["PossessButton" .. i]:SetAlpha(enabled and 1 or 0)
+		local background = possessBackgrounds[i] or _G["PossessBackground" .. i]
+		local button = _G["PossessButton" .. i]
+		if background then
+			background:SetShown(enabled)
+		end
+		if button then
+			button:SetAlpha(enabled and 1 or 0)
+		end
 	end
 end
 
@@ -694,6 +765,9 @@ local guildBanner
 
 local function UpdateGuildTabard(button)
 	local tabard = button.Tabard
+	if not tabard or not guildBanner or not GetGuildEmblemInfo or not SHARED_TABARD_BACKGROUND_COLOR then
+		return
+	end
 	local _, _, _, _, background = GetGuildEmblemInfo()
 	local color = background and SHARED_TABARD_BACKGROUND_COLOR[background]
 	if color then
@@ -702,8 +776,10 @@ local function UpdateGuildTabard(button)
 	local pushed = button:GetButtonState() == "PUSHED"
 	local x, y = pushed and -1 or 0, pushed and -2 or 0
 	Place(guildBanner, "CENTER", button, "CENTER", x, y)
-	Place(tabard.Emblem, "CENTER", button, "CENTER", x, y - 9)
-	tabard.Emblem:SetSize(16, 16)
+	if tabard.Emblem then
+		Place(tabard.Emblem, "CENTER", button, "CENTER", x, y - 9)
+		tabard.Emblem:SetSize(16, 16)
+	end
 	tabard:SetAlpha(pushed and 0.7 or 1)
 end
 
@@ -717,23 +793,29 @@ local function SkinMicroState(button)
 	end
 	if button.Background then
 		button.Background:Hide()
+	end
+	if button.PushedBackground then
 		button.PushedBackground:Hide()
 	end
 	local highlight = button:GetHighlightTexture()
-	FillButton(highlight, button, BUTTONS .. "UI-MicroButton-Hilight", "ADD")
+	if highlight then
+		FillButton(highlight, button, BUTTONS .. "UI-MicroButton-Hilight", "ADD")
+	end
 	if button == CharacterMicroButton then
-		button.Shadow:Hide()
-		button.PushedShadow:Hide()
+		if button.Shadow then button.Shadow:Hide() end
+		if button.PushedShadow then button.PushedShadow:Hide() end
 		local portrait = button.Portrait
-		portrait:SetDrawLayer("OVERLAY")
-		Place(portrait, "TOP", button, "TOP", 0, -28)
-		portrait:SetSize(18, 25)
-		if button:GetButtonState() == "PUSHED" then
-			portrait:SetTexCoord(0.2666, 0.8666, 0, 0.8333)
-			portrait:SetAlpha(0.5)
-		else
-			portrait:SetTexCoord(0.2, 0.8, 0.0666, 0.9)
-			portrait:SetAlpha(1)
+		if portrait then
+			portrait:SetDrawLayer("OVERLAY")
+			Place(portrait, "TOP", button, "TOP", 0, -28)
+			portrait:SetSize(18, 25)
+			if button:GetButtonState() == "PUSHED" then
+				portrait:SetTexCoord(0.2666, 0.8666, 0, 0.8333)
+				portrait:SetAlpha(0.5)
+			else
+				portrait:SetTexCoord(0.2, 0.8, 0.0666, 0.9)
+				portrait:SetAlpha(1)
+			end
 		end
 	end
 end
@@ -759,16 +841,24 @@ local function SkinMicroButton(button)
 		tex:SetVertexColor(1, 1, 1)
 	end
 	local flash = button.Flash
-	SetTex(flash, BUTTONS .. "Micro-Highlight")
-	flash:SetBlendMode("ADD")
-	Place(flash, "TOPLEFT", button, "TOPLEFT", -2, -18)
-	flash:SetSize(64, 64)
+	if flash then
+		SetTex(flash, BUTTONS .. "Micro-Highlight")
+		flash:SetBlendMode("ADD")
+		Place(flash, "TOPLEFT", button, "TOPLEFT", -2, -18)
+		flash:SetSize(64, 64)
+	end
 	button:SetHitRectInsets(0, 0, 18, 0)
 	SkinMicroState(button)
 end
 
 function M:LayoutVehicleMicroButtons()
+	if not vehicleArt then
+		return
+	end
 	local skin = VehicleSkin()
+	if not skin then
+		return
+	end
 	local prev
 	for i, name in ipairs(VEHICLE_MICRO_BUTTONS) do
 		local button = _G[name]
@@ -786,6 +876,7 @@ function M:LayoutVehicleMicroButtons()
 end
 
 function M:LayoutMicroButtons()
+	if CombatDeferred() then return end
 	local parent = MicroMenu:GetParent()
 	local vehicle = parent == VehicleMenuBar
 	if not vehicle and parent ~= MicroMenuContainer then
@@ -820,53 +911,74 @@ end
 
 function M:SetupMicroButtons()
 	local tabard = GuildMicroButton.Tabard
-	guildBanner = NewTexture(tabard, nil, "ARTWORK", BUTTONS .. "UI-MicroButton-Guild-Banner", 30, 60)
-	tabard.Emblem:SetDrawLayer("OVERLAY")
+	if tabard then
+		guildBanner = NewTexture(tabard, nil, "ARTWORK", BUTTONS .. "UI-MicroButton-Guild-Banner", 30, 60)
+		if tabard.Emblem then
+			tabard.Emblem:SetDrawLayer("OVERLAY")
+		end
+	end
 	for _, info in ipairs(MICRO_BUTTONS) do
 		local button = _G[info[1]]
-		microTexture[button] = info[2] or false
-		SkinMicroButton(button)
-		self:SecureHook(button, "SetPushed", SkinMicroState)
-		self:SecureHook(button, "SetNormal", SkinMicroState)
-		self:SecureHook(button, "OnEnter", ShowMicroIcon)
+		if button then
+			microTexture[button] = info[2] or false
+			SkinMicroButton(button)
+			self:SecureHook(button, "SetPushed", SkinMicroState)
+			self:SecureHook(button, "SetNormal", SkinMicroState)
+			self:SecureHook(button, "OnEnter", ShowMicroIcon)
+		end
 	end
-	BattlePassMicroButton:SetParent(hider)
+	if BattlePassMicroButton then
+		BattlePassMicroButton:SetParent(hider)
+	end
 	self:SecureHook("LoadMicroButtonTextures", SkinMicroButton)
 	self:SecureHook(MicroMenu, "Layout", "LayoutMicroButtons")
 end
 
 local function SkinBagButton(button)
-	local icon = button.icon
-	icon:ClearAllPoints()
-	icon:SetAllPoints(button)
-	icon:SetTexCoord(0, 1, 0, 1)
-	if button == MainMenuBarBackpackButton then
-		icon:SetTexture(BUTTONS .. "Button-Backpack-Up")
+	local icon = button.icon or (button.GetName and button:GetName() and _G[button:GetName() .. "IconTexture"])
+	if icon then
+		icon:ClearAllPoints()
+		icon:SetAllPoints(button)
+		icon:SetTexCoord(0, 1, 0, 1)
+		if button == MainMenuBarBackpackButton then
+			icon:SetTexture(BUTTONS .. "Button-Backpack-Up")
+		end
 	end
 	local normal = button:GetNormalTexture()
-	SetTex(normal, QUICKSLOT2)
-	Place(normal, "CENTER", button, "CENTER", 0, -1)
-	normal:SetSize(50, 50)
+	if normal then
+		SetTex(normal, QUICKSLOT2)
+		Place(normal, "CENTER", button, "CENTER", 0, -1)
+		normal:SetSize(50, 50)
+	end
 	FillButton(button:GetPushedTexture(), button, DEPRESS)
 	FillButton(button:GetHighlightTexture(), button, HILIGHT, "ADD")
 	FillButton(button:GetCheckedTexture(), button, CHECKED, "ADD")
 end
 
 local function SetBagIcon(button, texture)
-	button.icon:SetTexture(texture)
+	local icon = button.icon or (button.GetName and button:GetName() and _G[button:GetName() .. "IconTexture"])
+	if icon then
+		icon:SetTexture(texture)
+	end
 end
 
 function M:LayoutBags()
+	if CombatDeferred() then return end
 	local prev = MainMenuBarBackpackButton
 	prev:SetSize(30, 30)
 	Place(prev, "BOTTOMRIGHT", MainMenuBar, "BOTTOMRIGHT", -4, 6)
-	Place(prev.Count, "BOTTOMRIGHT", prev, "BOTTOMRIGHT", -5, 2)
+	local count = prev.Count or _G["MainMenuBarBackpackButtonCount"]
+	if count then
+		Place(count, "BOTTOMRIGHT", prev, "BOTTOMRIGHT", -5, 2)
+	end
 	for i = 0, 3 do
 		local button = _G["CharacterBag" .. i .. "Slot"]
-		button:SetSize(30, 30)
-		button:Show()
-		Place(button, "RIGHT", prev, "LEFT", -2, 0)
-		prev = button
+		if button then
+			button:SetSize(30, 30)
+			button:Show()
+			Place(button, "RIGHT", prev, "LEFT", -2, 0)
+			prev = button
+		end
 	end
 end
 
@@ -883,20 +995,28 @@ function M:SetupBags()
 end
 
 local function ColorExpBar(statusBar)
-	statusBar.BarTexture:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+	local texture = statusBar.BarTexture or statusBar:GetStatusBarTexture()
+	if not texture then
+		return
+	end
+	texture:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
 	if GetRestState() == 1 then
-		statusBar.BarTexture:SetVertexColor(0, 0.39, 0.88)
+		texture:SetVertexColor(0, 0.39, 0.88)
 	else
-		statusBar.BarTexture:SetVertexColor(0.58, 0, 0.55)
+		texture:SetVertexColor(0.58, 0, 0.55)
 	end
 end
 
 local function ColorRepBar(statusBar)
-	statusBar.BarTexture:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+	local texture = statusBar.BarTexture or statusBar:GetStatusBarTexture()
+	if not texture then
+		return
+	end
+	texture:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
 	local _, reaction = GetWatchedFactionInfo()
 	local color = FACTION_BAR_COLORS[reaction]
 	if color then
-		statusBar.BarTexture:SetVertexColor(color.r, color.g, color.b)
+		texture:SetVertexColor(color.r, color.g, color.b)
 	end
 end
 
@@ -953,6 +1073,7 @@ local function StackWatchBar(bar, level)
 end
 
 function M:LayoutWatchBars()
+	if CombatDeferred() then return end
 	local xp, rep = ShownWatchBars()
 	local shown = MainMenuBar:IsShown()
 	local level = MainMenuBar:GetFrameLevel() + 1
@@ -1011,8 +1132,10 @@ function M:SetupWatchBars()
 	ColorExpBar(MainMenuExpBar.StatusBar)
 	ColorRepBar(ReputationWatchBar.StatusBar)
 
-	for _, container in ipairs(StatusTrackingBarManager.barContainers) do
-		container.BarFrameTexture:Hide()
+	for _, container in ipairs(StatusTrackingBarManager.barContainers or {}) do
+		if container.BarFrameTexture then
+			container.BarFrameTexture:Hide()
+		end
 	end
 
 	self:SecureHook(tick, "UpdateTickPosition", UpdateExhaustion)
@@ -1022,11 +1145,13 @@ function M:SetupWatchBars()
 end
 
 function M:OnWatchBarsChanged()
+	if CombatDeferred() then return end
 	self:LayoutWatchBars()
 	self:QueueUpdate()
 end
 
 function M:Update()
+	if CombatDeferred() then return end
 	self:UpdateArt()
 	self:LayoutWatchBars()
 	self:UpdateBars()
@@ -1036,6 +1161,7 @@ function M:Update()
 end
 
 function M:QueueUpdate()
+	if CombatDeferred() then return end
 	self.driver:Show()
 end
 
@@ -1075,23 +1201,28 @@ function M:OnEnable()
 	self:SecureHook("UIParent_ManageFramePositions", "QueueUpdate")
 	self:SecureHook(EditModeManagerFrame, "UpdateBottomActionBarPositions", "QueueUpdate")
 	self:SecureHook(EditModeManagerFrame, "UpdateRightActionBarPositions", "QueueUpdate")
-	for _, bar in ipairs({ MainMenuBar, MultiBarBottomLeft, MultiBarBottomRight, MultiBarRight, MultiBarLeft, ShapeshiftBarFrame, PossessBarFrame, PetActionBarFrame }) do
-		self:SecureHook(bar, "Layout", "QueueUpdate")
-		self:SecureHookScript(bar, "OnShow", "QueueUpdate")
-		self:SecureHookScript(bar, "OnHide", "QueueUpdate")
+	for _, bar in ipairs({ MainMenuBar, MultiBarBottomLeft, MultiBarBottomRight, MultiBarRight, MultiBarLeft, StanceBar, PossessActionBar, PetActionBarFrame }) do
+		if bar then
+			self:SecureHook(bar, "Layout", "QueueUpdate")
+			self:SecureHookScript(bar, "OnShow", "QueueUpdate")
+			self:SecureHookScript(bar, "OnHide", "QueueUpdate")
+		end
 	end
 	self:SecureHookScript(MainMenuBarVehicleLeaveButton, "OnShow", "QueueUpdate")
 	self:SecureHookScript(MainMenuBarVehicleLeaveButton, "OnHide", "QueueUpdate")
 	self:SecureHookScript(BagsBar, "OnShow", "QueueUpdate")
 	self:SecureHook(PetActionBarFrame, "UpdateFrameStrata", "QueueUpdate")
-	self:SecureHook("PossessBar_UpdateState", "UpdatePossess")
+	if PossessActionBar then
+		self:SecureHook(PossessActionBar, "UpdateState", "UpdatePossess")
+	end
 	self:UpdatePossess()
 
 	self:RegisterEvent("PLAYER_ENTERING_WORLD", "QueueUpdate")
 	self:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", "QueueUpdate")
 	self:RegisterEvent("PLAYER_REGEN_ENABLED", function()
 		if self.pending then
-			self:UpdateBars()
+			self.pending = nil
+			self:Update()
 		end
 	end)
 

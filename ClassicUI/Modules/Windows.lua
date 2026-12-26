@@ -485,6 +485,9 @@ local NPC_FRAMES = {
 }
 
 local function AddPanelArt(panel)
+	if not panel then
+		return
+	end
 	local name = panel:GetName()
 	local art = {
 		{ "TopLeft", 256, "TOPLEFT" },
@@ -502,21 +505,29 @@ local function AddPanelArt(panel)
 		panel.Bg:SetAlpha(0)
 	end
 	local topLeft = _G[name .. "MaterialTopLeft"]
-	topLeft:ClearAllPoints()
-	topLeft:SetPoint("TOPLEFT", 21, -75)
-	topLeft:SetSize(239, 241)
-	_G[name .. "MaterialTopRight"]:SetSize(64, 241)
-	_G[name .. "MaterialBotLeft"]:SetSize(239, 128)
-	_G[name .. "MaterialBotRight"]:SetSize(64, 128)
+	if topLeft then
+		topLeft:ClearAllPoints()
+		topLeft:SetPoint("TOPLEFT", 21, -75)
+		topLeft:SetSize(239, 241)
+	end
+	local topRight = _G[name .. "MaterialTopRight"]
+	if topRight then topRight:SetSize(64, 241) end
+	local botLeft = _G[name .. "MaterialBotLeft"]
+	if botLeft then botLeft:SetSize(239, 128) end
+	local botRight = _G[name .. "MaterialBotRight"]
+	if botRight then botRight:SetSize(64, 128) end
 end
 
 local function SkinNPCFrame(frame, layout)
+	if not frame or skinned[frame] then
+		return
+	end
 	skinned[frame] = true
 	frame:SetSize(384, 512)
 	frame:SetHitRectInsets(0, 30, 0, 70)
-	frame.NineSlice:SetAlpha(0)
-	frame.Bg:SetAlpha(0)
-	frame.TopTileStreaks:SetAlpha(0)
+	if frame.NineSlice then frame.NineSlice:SetAlpha(0) end
+	if frame.Bg then frame.Bg:SetAlpha(0) end
+	if frame.TopTileStreaks then frame.TopTileStreaks:SetAlpha(0) end
 	if frame.portraitFrame then
 		frame.portraitFrame:SetAlpha(0)
 	end
@@ -530,7 +541,9 @@ local function SkinNPCFrame(frame, layout)
 
 	local portrait = NewTexture(frame, "ARTWORK", nil, "TOPLEFT", 7, -6)
 	portrait:SetSize(60, 60)
-	frame.portrait:SetAlpha(0)
+	if frame.portrait then
+		frame.portrait:SetAlpha(0)
+	end
 	M:SecureHook(layout.portraitHook, function()
 		if UnitExists(layout.unit) then
 			SetPortraitTexture(portrait, layout.unit)
@@ -540,38 +553,49 @@ local function SkinNPCFrame(frame, layout)
 	end)
 
 	local title = frame.TitleText
-	title:ClearAllPoints()
-	title:SetPoint("LEFT", frame, "TOPLEFT", layout.titleLeft, -30)
-	title:SetPoint("RIGHT", frame, "TOPRIGHT", layout.titleRight, -30)
-	title:SetHeight(20)
-	title:SetFontObject(GameFontHighlight)
+	if title then
+		title:ClearAllPoints()
+		title:SetPoint("LEFT", frame, "TOPLEFT", layout.titleLeft, -30)
+		title:SetPoint("RIGHT", frame, "TOPRIGHT", layout.titleRight, -30)
+		title:SetHeight(20)
+		title:SetFontObject(GameFontHighlight)
+	end
 
-	SkinCloseButton(frame.CloseButton)
-	frame.CloseButton:ClearAllPoints()
-	frame.CloseButton:SetPoint("CENTER", frame, "TOPRIGHT", -42, -31)
+	if frame.CloseButton then
+		SkinCloseButton(frame.CloseButton)
+		frame.CloseButton:ClearAllPoints()
+		frame.CloseButton:SetPoint("CENTER", frame, "TOPRIGHT", -42, -31)
+	end
 
 	for _, name in ipairs(layout.panels) do
 		AddPanelArt(_G[name])
 	end
-	local patch = _G[layout.patch]:CreateTexture(nil, "ARTWORK")
-	patch:SetTexture("Interface\\QuestFrame\\UI-Quest-BotLeftPatch")
-	patch:SetSize(128, 64)
-	patch:SetPoint("BOTTOMLEFT", 22, 68)
+	local patchFrame = _G[layout.patch]
+	if patchFrame then
+		local patch = patchFrame:CreateTexture(nil, "ARTWORK")
+		patch:SetTexture("Interface\\QuestFrame\\UI-Quest-BotLeftPatch")
+		patch:SetSize(128, 64)
+		patch:SetPoint("BOTTOMLEFT", 22, 68)
+	end
 
 	for _, name in ipairs(layout.scrolls) do
 		local scroll = _G[name]
-		scroll:SetSize(300, 334)
-		scroll:ClearAllPoints()
-		scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 23, -81)
-		local child = scroll:GetScrollChild()
-		if child then
-			child:SetSize(300, 334)
+		if scroll then
+			scroll:SetSize(300, 334)
+			scroll:ClearAllPoints()
+			scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 23, -81)
+			local child = scroll:GetScrollChild()
+			if child then
+				child:SetSize(300, 334)
+			end
 		end
 	end
 	for name, anchor in pairs(layout.buttons) do
 		local button = _G[name]
-		button:ClearAllPoints()
-		button:SetPoint(anchor[1], frame, anchor[1], anchor[2], anchor[3])
+		if button then
+			button:ClearAllPoints()
+			button:SetPoint(anchor[1], frame, anchor[1], anchor[2], anchor[3])
+		end
 	end
 end
 
@@ -609,8 +633,13 @@ local function GetReputationLines(row)
 end
 
 local function DrawVerticalLine(texture, rows)
+	if not texture then
+		return
+	end
 	if texture == ReputationFrameTopTreeTexture or texture == ReputationFrameTopTreeTexture2 then
-		ReputationBar_DrawVerticalLine(texture, rows)
+		if ReputationBar_DrawVerticalLine then
+			ReputationBar_DrawVerticalLine(texture, rows)
+		end
 		return
 	end
 	local height = rows * REPUTATIONFRAME_ROWSPACING
@@ -621,6 +650,9 @@ local function DrawVerticalLine(texture, rows)
 end
 
 local function UpdateReputation()
+	if not ReputationBar_DrawHorizontalLine or not ReputationBar_DrawVerticalLine or not ReputationFrameTopTreeTexture or not ReputationFrameTopTreeTexture2 then
+		return
+	end
 	local offset = FauxScrollFrame_GetOffset(ReputationListScrollFrame)
 	local numFactions = GetNumFactions()
 	local parent, parentRows, child, childRows = ReputationFrameTopTreeTexture, 0, ReputationFrameTopTreeTexture2, 0
@@ -764,7 +796,7 @@ local bagSkinned = {}
 
 local function HideEmptyIcons(frame)
 	for _, button in frame:EnumerateValidItems() do
-		if not button:HasItem() then
+		if not button:HasItem() and button.icon then
 			button.icon:Hide()
 		end
 	end
@@ -776,9 +808,9 @@ local function SkinBag(frame)
 	end
 	local name = frame:GetName()
 
-	frame.NineSlice:SetAlpha(0)
-	frame.Bg:SetAlpha(0)
-	frame.portrait:SetAlpha(0)
+	if frame.NineSlice then frame.NineSlice:SetAlpha(0) end
+	if frame.Bg then frame.Bg:SetAlpha(0) end
+	if frame.portrait then frame.portrait:SetAlpha(0) end
 	if frame.portraitFrame then
 		frame.portraitFrame:SetAlpha(0)
 	end
@@ -801,19 +833,25 @@ local function SkinBag(frame)
 	bagSkinned[frame] = { portrait = portrait, top = top, bottom = bottom, middle = { middle1, middle2 } }
 	M:SecureHook(frame, "UpdateItems", HideEmptyIcons)
 
-	frame.PortraitButton:SetSize(40, 40)
-	frame.PortraitButton:ClearAllPoints()
-	frame.PortraitButton:SetPoint("TOPLEFT", 7, -5)
+	if frame.PortraitButton then
+		frame.PortraitButton:SetSize(40, 40)
+		frame.PortraitButton:ClearAllPoints()
+		frame.PortraitButton:SetPoint("TOPLEFT", 7, -5)
+	end
 
-	local title = frame:GetTitleText()
-	title:ClearAllPoints()
-	title:SetPoint("TOPLEFT", frame, "TOPLEFT", 47, -10)
-	title:SetSize(112, 12)
-	title:SetFontObject(GameFontHighlight)
+	local title = frame.GetTitleText and frame:GetTitleText()
+	if title then
+		title:ClearAllPoints()
+		title:SetPoint("TOPLEFT", frame, "TOPLEFT", 47, -10)
+		title:SetSize(112, 12)
+		title:SetFontObject(GameFontHighlight)
+	end
 
-	SkinCloseButton(frame.CloseButton)
-	frame.CloseButton:ClearAllPoints()
-	frame.CloseButton:SetPoint("TOPRIGHT", 0, -1)
+	if frame.CloseButton then
+		SkinCloseButton(frame.CloseButton)
+		frame.CloseButton:ClearAllPoints()
+		frame.CloseButton:SetPoint("TOPRIGHT", 0, -1)
+	end
 
 	if frame.MoneyFrame and frame.MoneyFrame.Border then
 		frame.MoneyFrame.Border:SetAlpha(0)
@@ -854,6 +892,9 @@ local function LayoutBag(frame)
 	local art = bagSkinned[frame]
 	local top, bottom = art.top, art.bottom
 	local slot1 = _G[name .. "Background1Slot"]
+	if not slot1 then
+		return
+	end
 	local rows = ceil(size / BAG_COLUMNS)
 
 	if frame.FilterIcon then
@@ -982,6 +1023,9 @@ local function UpdateBackpackSearch(frame)
 	end
 	BagItemAutoSortButton:Hide()
 	BagExpirationItemButton:SetPoint("RIGHT", frame.CloseButton, "LEFT", 3, 0)
+	if not BagKeyRingFrame then
+		return
+	end
 	BagKeyRingFrame:ClearAllPoints()
 	BagKeyRingFrame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -9, -28)
 	BagItemSearchBox:ClearAllPoints()
@@ -1099,30 +1143,41 @@ function M:EnablePanels()
 		SkinPanel(_G[name], true)
 	end
 	for name, layout in pairs(NPC_FRAMES) do
-		SkinNPCFrame(_G[name], layout)
-		self:SecureHook(_G[name], "SetPoint", AlignNPCFrame)
+		local frame = _G[name]
+		if frame then
+			SkinNPCFrame(frame, layout)
+			self:SecureHook(frame, "SetPoint", AlignNPCFrame)
+		end
 	end
 	SkinScrollBars()
 	SkinReputation()
 	self:SecureHook("HybridScrollFrame_Update", UpdateHybridLists)
 	for _, name in ipairs(NINESLICE_PANELS) do
 		local frame = _G[name]
-		skinned[frame] = true
-		frame:SetBorder("PortraitFrameTemplate")
-		SkinCloseButton(frame.CloseButton)
-		frame.CloseButton:ClearAllPoints()
-		frame.CloseButton:SetPoint("TOPRIGHT", 5.6, 5)
+		if frame and frame.CloseButton then
+			skinned[frame] = true
+			if frame.SetBorder then
+				frame:SetBorder("PortraitFrameTemplate")
+			end
+			SkinCloseButton(frame.CloseButton)
+			frame.CloseButton:ClearAllPoints()
+			frame.CloseButton:SetPoint("TOPRIGHT", 5.6, 5)
+		end
 	end
 	SkinBookTabs()
 	for frame in pairs(skinned) do
 		SkinTabs(frame)
 	end
-	for _, tab in ipairs(FriendsTabHeader.TabSystem.tabs) do
-		SkinTopTab(tab)
+	if FriendsTabHeader and FriendsTabHeader.TabSystem and FriendsTabHeader.TabSystem.tabs then
+		for _, tab in ipairs(FriendsTabHeader.TabSystem.tabs) do
+			SkinTopTab(tab)
+		end
 	end
 	self:ResizeSpellBook()
-	CharacterFrameTab1:ClearAllPoints()
-	CharacterFrameTab1:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMLEFT", 0, -30)
+	if CharacterFrameTab1 and CharacterFrame then
+		CharacterFrameTab1:ClearAllPoints()
+		CharacterFrameTab1:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMLEFT", 0, -30)
+	end
 	self:SecureHook("PetPaperDollFrame_UpdateIsAvailable", function() AnchorTabs(CharacterFrame) end)
 	for _, name in ipairs({ "ButtonFrameTemplate_HidePortrait", "ButtonFrameTemplate_ShowPortrait", "ButtonFrameTemplateMinimizable_HidePortrait", "ButtonFrameTemplateMinimizable_ShowPortrait" }) do
 		self:SecureHook(name, UpdatePortraitState)
@@ -1133,7 +1188,7 @@ function M:EnablePanels()
 		self:SecureHook(name, PlaceBookTabText)
 	end
 
-	local inset = CharacterFrame.Inset
+	local inset = CharacterFrame and CharacterFrame.Inset
 	if inset and inset.Bg then
 		inset.Bg:SetTexture("Interface\\FrameGeneral\\UI-Background-Marble")
 		inset.Bg:SetTexCoord(0, 1, 0, 1)

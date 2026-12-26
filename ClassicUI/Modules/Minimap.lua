@@ -157,33 +157,43 @@ function M:SetupTracking()
 	MiniMapTracking:SetSize(32, 32)
 	Place(MiniMapTracking, "TOPLEFT", MinimapBackdrop, "TOPLEFT", 13, -40)
 
-	SetTex(MiniMapTrackingBackground, MINIMAP .. "UI-Minimap-Background")
-	MiniMapTrackingBackground:SetSize(25, 25)
-	Place(MiniMapTrackingBackground, "TOPLEFT", MiniMapTracking, "TOPLEFT", 2, -4)
-	MiniMapTrackingBackground:SetVertexColor(1, 1, 1, 0.6)
+	if MiniMapTrackingBackground then
+		SetTex(MiniMapTrackingBackground, MINIMAP .. "UI-Minimap-Background")
+		MiniMapTrackingBackground:SetSize(25, 25)
+		Place(MiniMapTrackingBackground, "TOPLEFT", MiniMapTracking, "TOPLEFT", 2, -4)
+		MiniMapTrackingBackground:SetVertexColor(1, 1, 1, 0.6)
+	end
 
-	MiniMapTrackingIcon:SetSize(20, 20)
-	Place(MiniMapTrackingIcon, "TOPLEFT", MiniMapTracking, "TOPLEFT", 6, -6)
-	local overlay = MiniMapTrackingIconOverlay or MiniMapTracking:CreateTexture("MiniMapTrackingIconOverlay", "OVERLAY")
-	overlay:SetAllPoints(MiniMapTrackingIcon)
-	overlay:SetTexture(0, 0, 0, 0.5)
-	overlay:Hide()
+	if MiniMapTrackingIcon then
+		MiniMapTrackingIcon:SetSize(20, 20)
+		Place(MiniMapTrackingIcon, "TOPLEFT", MiniMapTracking, "TOPLEFT", 6, -6)
+		local overlay = MiniMapTrackingIconOverlay or MiniMapTracking:CreateTexture("MiniMapTrackingIconOverlay", "OVERLAY")
+		overlay:SetAllPoints(MiniMapTrackingIcon)
+		overlay:SetTexture(0, 0, 0, 0.5)
+		overlay:Hide()
+	end
 
 	local button = MiniMapTrackingButton
-	button:SetSize(32, 32)
-	Place(button, "TOPLEFT", MiniMapTracking, "TOPLEFT", 0, 0)
-	NewTexture(button, "MiniMapTrackingButtonBorder", "BORDER", TRACKING_BORDER, 54, 54)
-	MiniMapTrackingButtonShine:SetSize(27, 27)
-	Place(MiniMapTrackingButtonShine, "TOPLEFT", button, "TOPLEFT", 2, -2)
-	SetHighlight(button)
-	self:SecureHookScript(button, "OnMouseDown", function()
-		MiniMapTrackingIcon:SetPoint("TOPLEFT", MiniMapTracking, "TOPLEFT", 8, -8)
-		MiniMapTrackingIconOverlay:Show()
-	end)
-	self:SecureHookScript(button, "OnMouseUp", function()
-		MiniMapTrackingIcon:SetPoint("TOPLEFT", MiniMapTracking, "TOPLEFT", 6, -6)
-		MiniMapTrackingIconOverlay:Hide()
-	end)
+	if button then
+		button:SetSize(32, 32)
+		Place(button, "TOPLEFT", MiniMapTracking, "TOPLEFT", 0, 0)
+		NewTexture(button, "MiniMapTrackingButtonBorder", "BORDER", TRACKING_BORDER, 54, 54)
+		if MiniMapTrackingButtonShine then
+			MiniMapTrackingButtonShine:SetSize(27, 27)
+			Place(MiniMapTrackingButtonShine, "TOPLEFT", button, "TOPLEFT", 2, -2)
+		end
+		SetHighlight(button)
+		if MiniMapTrackingIcon then
+			self:SecureHookScript(button, "OnMouseDown", function()
+				MiniMapTrackingIcon:SetPoint("TOPLEFT", MiniMapTracking, "TOPLEFT", 8, -8)
+				if MiniMapTrackingIconOverlay then MiniMapTrackingIconOverlay:Show() end
+			end)
+			self:SecureHookScript(button, "OnMouseUp", function()
+				MiniMapTrackingIcon:SetPoint("TOPLEFT", MiniMapTracking, "TOPLEFT", 6, -6)
+				if MiniMapTrackingIconOverlay then MiniMapTrackingIconOverlay:Hide() end
+			end)
+		end
+	end
 end
 
 function M:SetupMail()
@@ -236,21 +246,29 @@ end
 
 function M:SetupInstanceDifficulty()
 	local frame = MiniMapInstanceDifficulty
+	if not frame or not MiniMapInstanceDifficultyTexture or not MiniMapInstanceDifficultyText then
+		return
+	end
 	frame:SetSize(38, 46)
-	frame.Background:Hide()
-	frame.Border:Hide()
+	if frame.Background then frame.Background:Hide() end
+	if frame.Border then frame.Border:Hide() end
 	self:SecureHook(frame, "OnEvent", "UpdateInstanceDifficulty")
 	self:UpdateInstanceDifficulty()
 end
 
 function M:UpdateInstanceDifficulty()
+	local frame = MiniMapInstanceDifficulty
+	local tex = MiniMapInstanceDifficultyTexture
+	local text = MiniMapInstanceDifficultyText
+	if not frame or not tex or not text then
+		return
+	end
 	local _, instanceType, difficulty, _, maxPlayers, playerDifficulty, isDynamicInstance = GetInstanceInfo()
-	local tex, text = MiniMapInstanceDifficultyTexture, MiniMapInstanceDifficultyText
 	SetTex(tex, MINIMAP .. "UI-DungeonDifficulty-Button")
 	tex:SetSize(64, 46)
-	Place(tex, "CENTER", MiniMapInstanceDifficulty, "CENTER", 0, 0)
+	Place(tex, "CENTER", frame, "CENTER", 0, 0)
 	text:ClearAllPoints()
-	if not MiniMapInstanceDifficulty:IsShown() then
+	if not frame:IsShown() then
 		return
 	end
 	local isMythic = instanceType == "party" and difficulty == 3
@@ -278,6 +296,9 @@ end
 local eyeTexture, eyeAnimating
 
 local function EyeOnUpdate(eye, elapsed)
+	if not eyeTexture then
+		return
+	end
 	if eye:IsStaticMode() then
 		if eyeAnimating then
 			eyeAnimating = nil
@@ -286,7 +307,7 @@ local function EyeOnUpdate(eye, elapsed)
 		end
 	else
 		eyeAnimating = true
-		AnimateTexCoords(eyeTexture, 512, 256, 64, 64, 29, elapsed)
+		AnimateTexCoords(eyeTexture, 512, 256, 64, 64, 29, elapsed, 0.089)
 	end
 end
 
@@ -299,26 +320,39 @@ end
 
 function M:SetupQueueStatus()
 	local button = QueueStatusMinimapButton
+	if not button or not QueueStatusFrame then
+		return
+	end
 	button:SetParent(MinimapBackdrop)
 	button:SetSize(33, 33)
 	NewTexture(button, "QueueStatusMinimapButtonBorder", "OVERLAY", TRACKING_BORDER, 52, 52, 1, -1)
-	button.Highlight:SetAtlas("groupfinder-eye-highlight", true)
+	if button.Highlight then
+		button.Highlight:SetAtlas("groupfinder-eye-highlight", true)
+	end
 
 	local eye = button.Eye
-	eye:SetSize(30, 30)
-	Place(eye, "CENTER", button, "CENTER", 0, 0)
-	eye.texture:SetAlpha(0)
-	for _, child in ipairs({ eye:GetChildren() }) do
-		child:SetAlpha(0)
+	if eye then
+		eye:SetSize(30, 30)
+		Place(eye, "CENTER", button, "CENTER", 0, 0)
+		if eye.texture then
+			eye.texture:SetAlpha(0)
+		end
+		for _, child in ipairs({ eye:GetChildren() }) do
+			child:SetAlpha(0)
+		end
+		local tex = eye:CreateTexture(nil, "ARTWORK")
+		tex:SetAllPoints()
+		SetTex(tex, "Interface\\LFGFrame\\LFG-Eye", 0, 0.125, 0, 0.25)
+		eyeTexture = tex
+		eye:HookScript("OnUpdate", EyeOnUpdate)
 	end
-	local tex = eye:CreateTexture(nil, "ARTWORK")
-	tex:SetAllPoints()
-	SetTex(tex, "Interface\\LFGFrame\\LFG-Eye", 0, 0.125, 0, 0.25)
-	eyeTexture = tex
-	eye:HookScript("OnUpdate", EyeOnUpdate)
 
-	self:SecureHook(button, "UpdatePosition", "PlaceQueueStatus")
-	self:SecureHook(QueueStatusFrame, "UpdatePosition", "PlaceQueueStatus")
+	if button.UpdatePosition then
+		self:SecureHook(button, "UpdatePosition", "PlaceQueueStatus")
+	end
+	if QueueStatusFrame.UpdatePosition then
+		self:SecureHook(QueueStatusFrame, "UpdatePosition", "PlaceQueueStatus")
+	end
 	self:PlaceQueueStatus()
 end
 
@@ -359,9 +393,15 @@ function M:OnEnable()
 		self:SetupQueueStatus()
 	end
 
-	self:SecureHook(MinimapCluster, "SetHeaderUnderneath", "ApplyLayout")
-	self:SecureHook(MinimapCluster, "Layout", "ApplyLayout")
-	self:SecureHook(UIParentRightManagedFrameContainer, "Layout", "UpdateRightContainer")
+	if MinimapCluster.SetHeaderUnderneath then
+		self:SecureHook(MinimapCluster, "SetHeaderUnderneath", "ApplyLayout")
+	end
+	if MinimapCluster.Layout then
+		self:SecureHook(MinimapCluster, "Layout", "ApplyLayout")
+	end
+	if UIParentRightManagedFrameContainer.Layout then
+		self:SecureHook(UIParentRightManagedFrameContainer, "Layout", "UpdateRightContainer")
+	end
 	self:SecureHook("GameTimeFrame_SetDate", "UpdateGameTime")
 	self:SecureHook("SetCVar", function(name)
 		if name == "rotateMinimap" then
